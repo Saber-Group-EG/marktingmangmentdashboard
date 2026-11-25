@@ -2223,5 +2223,21 @@ ar.story_group_unsupported_items_warning = "{count} عناصر لديها روا
 en.story_group_cover_unsupported_warning = "The current cover image can't be updated until you replace or remove it.";
 ar.story_group_cover_unsupported_warning = "لا يمكن تحديث صورة الغلاف الحالية حتى تستبدلها أو تزيلها.";
 
+// Project cover crop + material downloads
+en.enable_crop = "Enable Crop";
+ar.enable_crop = "تفعيل القص";
+en.exit_crop = "Exit Crop";
+ar.exit_crop = "إيقاف القص";
+en.imported_to_cover = "Frame imported as main cover";
+ar.imported_to_cover = "تم استيراد الإطار كغلاف رئيسي";
+en.download_full_quality = "Download full quality";
+ar.download_full_quality = "تحميل بالجودة الكاملة";
+en.download_all = "Download all";
+ar.download_all = "تحميل الكل";
+en.download_all_full_quality = "Download every material in its original quality";
+ar.download_all_full_quality = "تحميل جميع المواد بجودتها الأصلية";
+en.downloading_progress = "Downloading";
+ar.downloading_progress = "جاري التحميل";
+
 export default { en, ar };
 

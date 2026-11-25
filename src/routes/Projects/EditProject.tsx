@@ -13,7 +13,8 @@ import UploadProgressOverlay from "@/components/UploadProgressOverlay";
 import { useUploadProgress } from "@/hooks/useUploadProgress";
 import { isDataUrl, needsUpload, uploadThumbnailToR2, uploadDataUrlToR2Cached, uploadDataUrlToR2, uploadFileToR2, runWithConcurrency, assertNoLocalUrls } from "@/utils/r2Upload";
 import { compressDataUrl } from "@/utils/imageCompression";
-import { getProxiedCoverUrl } from "@/utils/proxy";
+import { getProxiedCoverUrl, getSameOriginMediaUrl } from "@/utils/proxy";
+import { downloadMedia } from "@/utils/mediaDownload";
 
 import { createCategory } from "@/api/requests/categoriesService";
 import { createType } from "@/api/requests/typesService";
@@ -32,7 +33,7 @@ import {
   FileText, Info, AlertCircle, CheckCircle, Plus,
   Edit, Eye, MapPin,  Users, Layers,
         Image as ImageIcon, Video, Code, Upload, GripVertical,
-  Camera, Calendar, Target, Check
+  Camera, Calendar, Target, Check, Download
 } from "lucide-react";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
@@ -225,7 +226,7 @@ const EDIT_STORAGE_KEY_PREFIX = "editproject_draft_";
 
 type PhotoItem = { url: string; mimeType?: string; size?: number; originalName?: string; type?: string };
 
-const SortablePhotoItem: React.FC<{ item: PhotoItem; index: number; onRemove: (i: number) => void; removeLabel: string; otherGroups?: { label: string; index: number }[]; onMoveToGroup?: (itemIndex: number, targetGroupIndex: number) => void }> = ({ item, index, onRemove, removeLabel, otherGroups, onMoveToGroup }) => {
+const SortablePhotoItem: React.FC<{ item: PhotoItem; index: number; onRemove: (i: number) => void; removeLabel: string; downloadLabel: string; otherGroups?: { label: string; index: number }[]; onMoveToGroup?: (itemIndex: number, targetGroupIndex: number) => void }> = ({ item, index, onRemove, removeLabel, downloadLabel, otherGroups, onMoveToGroup }) => {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `${item.originalName || item.url}-${index}` });
     const style = { transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 50 : undefined, opacity: isDragging ? 0.5 : 1 };
     const [showMoveMenu, setShowMoveMenu] = useState(false);
@@ -267,6 +268,9 @@ const SortablePhotoItem: React.FC<{ item: PhotoItem; index: number; onRemove: (i
                     )}
                 </div>
             )}
+            <button type="button" onClick={(e) => { e.stopPropagation(); downloadMedia({ url: item.url, fileName: item.originalName, mimeType: item.mimeType, fallbackName: `photo-${index + 1}` }); }} onPointerDown={(e) => e.stopPropagation()} className="shrink-0 p-1.5 rounded-lg hover:bg-primary-50 dark:hover:bg-primary-950/30 text-primary-500 transition-colors pointer-events-auto" title={downloadLabel} aria-label={downloadLabel}>
+                <Download className="w-4 h-4" />
+            </button>
             <button type="button" onClick={() => onRemove(index)} className="shrink-0 p-1.5 rounded-lg hover:bg-danger-50 dark:hover:bg-danger-950/30 text-danger-500 transition-colors pointer-events-auto" title={removeLabel} aria-label={removeLabel}>
                 <X className="w-4 h-4" />
             </button>
@@ -283,6 +287,7 @@ type SortableVideoItemProps = {
     onFrameSelect: (index: number, dataUrl: string) => void;
     onFrameSelectForCover: (dataUrl: string) => void;
     removeLabel: string;
+    downloadLabel: string;
     materialCaption?: any;
     materialDescription?: any;
     otherGroups?: { label: string; index: number }[];
@@ -439,7 +444,7 @@ const VideoFrameSelector: React.FC<{ videoUrl: string; onSelect: (dataUrl: strin
     );
 };
 
-const SortableVideoItem: React.FC<SortableVideoItemProps> = ({ item, index, onRemove, onThumbnailUpload, onRemoveThumbnail, onFrameSelect, onFrameSelectForCover, removeLabel, materialCaption, materialDescription, otherGroups, onMoveToGroup }) => {
+const SortableVideoItem: React.FC<SortableVideoItemProps> = ({ item, index, onRemove, onThumbnailUpload, onRemoveThumbnail, onFrameSelect, onFrameSelectForCover, removeLabel, downloadLabel, materialCaption, materialDescription, otherGroups, onMoveToGroup }) => {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `${item.originalName || item.url}-${index}` });
     const style = { transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 50 : undefined, opacity: isDragging ? 0.5 : 1 };
     const thumbUrl = item.thumbnail || undefined;
@@ -509,6 +514,9 @@ const SortableVideoItem: React.FC<SortableVideoItemProps> = ({ item, index, onRe
                     )}
                 </div>
             )}
+            <button type="button" onClick={(e) => { e.stopPropagation(); downloadMedia({ url: item.url, fileName: item.originalName, mimeType: item.mimeType, fallbackName: `video-${index + 1}` }); }} onPointerDown={(e) => e.stopPropagation()} className="shrink-0 p-1.5 rounded-lg hover:bg-primary-50 dark:hover:bg-primary-950/30 text-primary-500 transition-colors pointer-events-auto" title={downloadLabel} aria-label={downloadLabel}>
+                <Download className="w-4 h-4" />
+            </button>
             <button type="button" onClick={() => onRemove(index)} className="shrink-0 p-1.5 rounded-lg hover:bg-danger-50 dark:hover:bg-danger-950/30 text-danger-500 transition-colors pointer-events-auto" title={removeLabel} aria-label={removeLabel}>
                 <X className="w-4 h-4" />
             </button>
@@ -1894,15 +1902,15 @@ const EditProject: React.FC = () => {
     };
 
     const handleCaptureFrameForCover = (dataUrl: string) => {
-        setForm((prev: any) => ({
-            ...prev,
-            mainCover: {
+        void applyMainCover(
+            {
                 url: dataUrl,
                 mimeType: "image/jpeg",
                 originalName: "frame-from-video",
                 size: 0,
             },
-        }));
+            { enableCrop: true },
+        );
         showAlert(tr("imported_to_cover", "Frame imported as main cover"), "success");
     };
 
@@ -2500,6 +2508,70 @@ const EditProject: React.FC = () => {
     };
 
     // Main Cover Management
+    const loadCoverImage = async (url: string): Promise<HTMLImageElement> => {
+        const load = (src: string) =>
+            new Promise<HTMLImageElement>((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error("Failed to load cover image"));
+                img.src = src;
+            });
+
+        if (!url || url.startsWith("data:") || url.startsWith("blob:")) {
+            return load(url);
+        }
+
+        try {
+            const response = await fetch(getSameOriginMediaUrl(url));
+            if (!response.ok) throw new Error(`Cover fetch failed (${response.status})`);
+            const blob = await response.blob();
+            const objectUrl = URL.createObjectURL(blob);
+            try {
+                return await load(objectUrl);
+            } finally {
+                URL.revokeObjectURL(objectUrl);
+            }
+        } catch {
+            return load(url);
+        }
+    };
+
+    const applyMainCover = async (
+        cover: { url: string; mimeType?: string; originalName?: string; size?: number },
+        options?: { enableCrop?: boolean },
+    ) => {
+        setForm((prev: any) => ({ ...prev, mainCover: cover }));
+        setCroppedPreview(null);
+        setCropCenter({ x: 0.5, y: 0.5 });
+        setZoom(1);
+        setOverlayStyle({});
+
+        try {
+            const img = await loadCoverImage(cover.url);
+            loadedImgRef.current = img;
+            setMainCoverMeta({ width: img.naturalWidth, height: img.naturalHeight });
+            setCropEnabled(options?.enableCrop !== false);
+        } catch {
+            loadedImgRef.current = null;
+            setMainCoverMeta(null);
+            setCropEnabled(false);
+        }
+    };
+
+    const handleSelectCoverFromMaterial = (item: { url?: string; mimeType?: string; originalName?: string; size?: number }) => {
+        if (!item.url) return;
+        void applyMainCover(
+            {
+                url: item.url,
+                mimeType: item.mimeType || "image/jpeg",
+                originalName: item.originalName || "cover-from-material",
+                size: item.size || 0,
+            },
+            { enableCrop: true },
+        );
+        setShowCoverPicker(false);
+    };
+
     const handleMainCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -4572,19 +4644,7 @@ if (Array.isArray(clone.cast)) {
                                                                             <button
                                                                                 key={pIdx}
                                                                                 type="button"
-                                                                                onClick={() => {
-                                                                                    setForm((prev: any) => ({
-                                                                                        ...prev,
-                                                                                        mainCover: {
-                                                                                            url: item.url,
-                                                                                            mimeType: item.mimeType || "image/jpeg",
-                                                                                            originalName: item.originalName || "cover-from-material",
-                                                                                            size: item.size || 0,
-                                                                                        },
-                                                                                    }));
-                                                                                    setMainCoverMeta(null);
-                                                                                    setShowCoverPicker(false);
-                                                                                }}
+                                                                                onClick={() => handleSelectCoverFromMaterial(item)}
                                                                                 className="relative aspect-square rounded-lg overflow-hidden border border-light-200 dark:border-dark-700 hover:border-primary-500 transition-colors group"
                                                                             >
                                                                                 <img src={getProxiedCoverUrl(item.url, { width: 400 })} alt={item.originalName || `Photo ${pIdx + 1}`} className="w-full h-full object-cover" />
@@ -4756,19 +4816,7 @@ if (Array.isArray(clone.cast)) {
                                                                         <button
                                                                             key={pIdx}
                                                                             type="button"
-                                                                            onClick={() => {
-                                                                                setForm((prev: any) => ({
-                                                                                    ...prev,
-                                                                                    mainCover: {
-                                                                                        url: item.url,
-                                                                                        mimeType: item.mimeType || "image/jpeg",
-                                                                                        originalName: item.originalName || "cover-from-material",
-                                                                                        size: item.size || 0,
-                                                                                    },
-                                                                                }));
-                                                                                setMainCoverMeta(null);
-                                                                                setShowCoverPicker(false);
-                                                                            }}
+                                                                            onClick={() => handleSelectCoverFromMaterial(item)}
                                                                             className="relative aspect-square rounded-lg overflow-hidden border border-light-200 dark:border-dark-700 hover:border-primary-500 transition-colors group"
                                                                         >
                                                                             <img src={getProxiedCoverUrl(item.url, { width: 400 })} alt={item.originalName || `Photo ${pIdx + 1}`} className="w-full h-full object-cover" />
@@ -5002,6 +5050,7 @@ if (Array.isArray(clone.cast)) {
                                                                     index={itemIndex}
                                                                     onRemove={handleRemovePhotoItem}
                                                                     removeLabel={tr("remove_photo", "Remove photo")}
+                                                                    downloadLabel={tr("download_full_quality", "Download full quality")}
                                                                     otherGroups={otherPhotoGroups.map((g: { material: Material; idx: number }) => ({
                                                                         label: localizedToString(g.material.caption) || `Group ${g.idx + 1}`,
                                                                         index: g.idx,
@@ -5057,6 +5106,7 @@ if (Array.isArray(clone.cast)) {
                                                                     onFrameSelect={handleVideoItemFrameSelect}
                                                                     onFrameSelectForCover={handleCaptureFrameForCover}
                                                                     removeLabel="Remove video"
+                                                                    downloadLabel={tr("download_full_quality", "Download full quality")}
                                                                     materialCaption={localizedToString(editingMaterial?.caption)}
                                                                     materialDescription={localizedToString(editingMaterial?.description)}
                                                                     otherGroups={otherVideoGroups.map((g: { material: Material; idx: number }) => ({

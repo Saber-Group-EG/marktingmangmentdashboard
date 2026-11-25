@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
-import { X, ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
+import { X, ZoomIn, ZoomOut, RotateCcw, Download } from "lucide-react";
+import { downloadMedia } from "@/utils/mediaDownload";
 
 interface MaterialLightboxProps {
     url: string;
@@ -122,6 +123,20 @@ const MaterialLightbox: React.FC<MaterialLightboxProps> = ({ url, label, isVideo
 
             {/* Controls */}
             <div className="absolute top-4 right-4 flex items-center gap-2 z-[71]">
+                <button
+                    onClick={() =>
+                        downloadMedia({
+                            url,
+                            fileName: label,
+                            mimeType: isVideo ? "video/mp4" : undefined,
+                            fallbackName: isVideo ? "video.mp4" : "image.jpg",
+                        })
+                    }
+                    className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors backdrop-blur-sm"
+                    title="Download full quality"
+                >
+                    <Download className="w-5 h-5" />
+                </button>
                 <button
                     onClick={handleZoomIn}
                     className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors backdrop-blur-sm"

@@ -4,6 +4,7 @@ import { useProject, useProjectCast, useCategories, useProjectTypes } from "@/ho
 import { useLang } from "@/hooks/useLang";
 import BeforeAfterSlider from "@/components/BeforeAfterSlider";
 import { getProxiedCoverUrl } from "@/utils/proxy";
+import { downloadMedia, downloadMediaBatch, type DownloadableMedia } from "@/utils/mediaDownload";
 import SocialLinkIcons from "@/components/SocialLinkIcons";
 import BilingualText from "@/components/BilingualText";
 // framer-motion removed (no animations on this page)
@@ -11,7 +12,7 @@ import {
     ChevronDown, ChevronUp, Play, Maximize2, X, ChevronLeft, ChevronRight,
    MapPin, Users, Tag, Layers, 
     Code, FileText,  Copy, Check, Grid, List,
- User,  FolderTree, Camera,
+ User,  FolderTree, Camera, Download, Loader2,
     Award, Link as LinkIcon, Info,
     Globe
 } from "lucide-react";
@@ -279,6 +280,88 @@ const ProjectDetails: React.FC = () => {
 
     const groupedMaterials = normalizeProjectMaterials(p?.material || []);
 
+    const [isDownloadingAll, setIsDownloadingAll] = useState(false);
+    const [downloadProgress, setDownloadProgress] = useState<{ done: number; total: number } | null>(null);
+
+    const buildDownloadFiles = (material: any): DownloadableMedia[] => {
+        if (!material) return [];
+        const fallbackName = `${material.type || "media"}-${material.order || 1}`;
+
+        if (material.type === "photo" || material.type === "bulk") {
+            const isVideoBulk = material.type === "bulk" && isVideoBulkType(material);
+            const items = isVideoBulk ? buildVideoItems(material) : buildPhotoItems(material);
+            return items.map((item: any) => ({
+                url: item.url,
+                fileName: item.originalName,
+                mimeType: item.mimeType || material.mimeType,
+                fallbackName,
+            }));
+        }
+
+        if (material.type === "video") {
+            return [{
+                url: material.url,
+                fileName: material.originalName,
+                mimeType: material.mimeType,
+                fallbackName,
+            }];
+        }
+
+        if (material.type === "before_after") {
+            const beforeLabel = localizedToString(material.caption) || fallbackName;
+            return [
+                {
+                    url: material.before?.url,
+                    fileName: material.before?.originalName,
+                    mimeType: material.before?.mimeType,
+                    fallbackName: `${beforeLabel}-before`,
+                },
+                {
+                    url: material.after?.url,
+                    fileName: material.after?.originalName,
+                    mimeType: material.after?.mimeType,
+                    fallbackName: `${beforeLabel}-after`,
+                },
+            ];
+        }
+
+        return [];
+    };
+
+    const downloadableMaterials = groupedMaterials
+        .map((material: any) => ({ material, files: buildDownloadFiles(material).filter((file) => !!file.url) }))
+        .filter((entry: any) => entry.files.length > 0);
+
+    const downloadableFileCount = downloadableMaterials.reduce((count: number, entry: any) => count + entry.files.length, 0);
+
+    const handleDownloadMaterial = (material: any, event?: React.MouseEvent) => {
+        event?.stopPropagation();
+        event?.preventDefault();
+        const files = buildDownloadFiles(material).filter((file) => !!file.url);
+        if (files.length === 1) {
+            downloadMedia(files[0]);
+            return;
+        }
+        if (files.length > 1) {
+            void downloadMediaBatch(files);
+        }
+    };
+
+    const handleDownloadAllMaterials = async () => {
+        if (isDownloadingAll || !downloadableMaterials.length) return;
+        setIsDownloadingAll(true);
+        setDownloadProgress({ done: 0, total: downloadableFileCount });
+        try {
+            await downloadMediaBatch(
+                downloadableMaterials.flatMap((entry: any) => entry.files),
+                { onProgress: (done, total) => setDownloadProgress({ done, total }) },
+            );
+        } finally {
+            setIsDownloadingAll(false);
+            setDownloadProgress(null);
+        }
+    };
+
     const displayCast = useMemo(() => {
         const raw = p?.cast || [];
         return (Array.isArray(raw) ? raw : []).map((c: any, idx: number) => {
@@ -515,8 +598,19 @@ const ProjectDetails: React.FC = () => {
                                     <Camera className="w-10 h-10 opacity-40" />
                                 </div>
                             )}
-                            <div className="absolute top-2 right-2 bg-black/50 backdrop-blur-sm rounded-lg p-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <Maximize2 className="w-4 h-4 text-white" />
+                            <div className="absolute top-2 right-2 flex items-center gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                                <button
+                                    type="button"
+                                    onClick={(event) => handleDownloadMaterial(m, event)}
+                                    className="bg-black/50 backdrop-blur-sm rounded-lg p-1.5 text-white hover:bg-black/70 transition-colors"
+                                    title={tr("download_full_quality", "Download full quality")}
+                                    aria-label={tr("download_full_quality", "Download full quality")}
+                                >
+                                    <Download className="w-4 h-4" />
+                                </button>
+                                <div className="bg-black/50 backdrop-blur-sm rounded-lg p-1.5">
+                                    <Maximize2 className="w-4 h-4 text-white" />
+                                </div>
                             </div>
                             <div className="absolute bottom-2 left-2 bg-black/50 backdrop-blur-sm rounded px-2 py-1 text-xs text-white">
                                 {photoItems.length > 1 ? `${photoItems.length} Photos` : `Photo #${m.order}`}
@@ -557,6 +651,15 @@ const ProjectDetails: React.FC = () => {
                                     <Play className="w-6 h-6 text-black ml-0.5" />
                                 </div>
                             </div>
+                            <button
+                                type="button"
+                                onClick={(event) => handleDownloadMaterial(m, event)}
+                                className="absolute top-2 right-2 z-10 bg-black/50 backdrop-blur-sm rounded-lg p-1.5 text-white opacity-100 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-black/70 transition-all"
+                                title={tr("download_full_quality", "Download full quality")}
+                                aria-label={tr("download_full_quality", "Download full quality")}
+                            >
+                                <Download className="w-4 h-4" />
+                            </button>
                             <div className="absolute bottom-2 left-2 bg-black/50 backdrop-blur-sm rounded px-2 py-1 text-xs text-white">
                                 Video #{m.order}
                             </div>
@@ -642,8 +745,19 @@ const ProjectDetails: React.FC = () => {
                                     <Camera className="w-10 h-10 opacity-40" />
                                 </div>
                             )}
-                            <div className="absolute top-2 right-2 bg-black/50 backdrop-blur-sm rounded-lg p-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <Maximize2 className="w-4 h-4 text-white" />
+                            <div className="absolute top-2 right-2 flex items-center gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                                <button
+                                    type="button"
+                                    onClick={(event) => handleDownloadMaterial(m, event)}
+                                    className="bg-black/50 backdrop-blur-sm rounded-lg p-1.5 text-white hover:bg-black/70 transition-colors"
+                                    title={tr("download_full_quality", "Download full quality")}
+                                    aria-label={tr("download_full_quality", "Download full quality")}
+                                >
+                                    <Download className="w-4 h-4" />
+                                </button>
+                                <div className="bg-black/50 backdrop-blur-sm rounded-lg p-1.5">
+                                    <Maximize2 className="w-4 h-4 text-white" />
+                                </div>
                             </div>
                             <div className="absolute bottom-2 left-2 bg-black/50 backdrop-blur-sm rounded px-2 py-1 text-xs text-white">
                                 {bulkItems.length > 1 ? `${bulkItems.length} ${isVidBulk ? "Videos" : "Photos"}` : `${isVidBulk ? "Video" : "Photo"} #${m.order}`}
@@ -672,6 +786,15 @@ const ProjectDetails: React.FC = () => {
                             mediaClassName="aspect-square w-full"
                             showSlider={false}
                         />
+                        <button
+                            type="button"
+                            onClick={(event) => handleDownloadMaterial(m, event)}
+                            className="absolute top-2 right-2 z-10 bg-black/50 backdrop-blur-sm rounded-lg p-1.5 text-white opacity-100 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-black/70 transition-all"
+                            title={tr("download_full_quality", "Download full quality")}
+                            aria-label={tr("download_full_quality", "Download full quality")}
+                        >
+                            <Download className="w-4 h-4" />
+                        </button>
                         <div className="p-3">
                             {caption && <div className="text-sm text-light-600 dark:text-dark-400 mb-2"><BilingualText value={m.caption} size="sm"  /></div>}
                             {localizedToString(m.description) && (
@@ -941,8 +1064,26 @@ const ProjectDetails: React.FC = () => {
 
                 {/* Section: Materials & Media */}
                 <Section id="materials" title={tr("materials_and_media", "Materials & Media")} icon={Layers}>
-                    <div className="mb-4 text-sm text-light-500 dark:text-secdark-400">
-                        {tr("total", "Total:")} {groupedMaterials.length || 0} items • Types: {groupedMaterials.map((m: any) => m.type).filter((v: string, i: number, a: string[]) => a.indexOf(v) === i).join(", ") || "None"}
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 text-sm text-light-500 dark:text-secdark-400">
+                        <span>
+                            {tr("total", "Total:")} {groupedMaterials.length || 0} items • Types: {groupedMaterials.map((m: any) => m.type).filter((v: string, i: number, a: string[]) => a.indexOf(v) === i).join(", ") || "None"}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={handleDownloadAllMaterials}
+                            disabled={isDownloadingAll || downloadableFileCount === 0}
+                            className="btn-secondary inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+                            title={tr("download_all_full_quality", "Download every material in its original quality")}
+                        >
+                            {isDownloadingAll ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                                <Download className="w-4 h-4" />
+                            )}
+                            {isDownloadingAll && downloadProgress
+                                ? tr("downloading_progress", "Downloading") + ` ${downloadProgress.done}/${downloadProgress.total}...`
+                                : `${tr("download_all", "Download all")} (${downloadableFileCount})`}
+                        </button>
                     </div>
                     <div className={viewMode === "grid" 
                         ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
@@ -1056,8 +1197,13 @@ const ProjectDetails: React.FC = () => {
                             {(() => {
                                 const isPhotoType = isPhotoMaterialType(selectedMedia.type);
                                 const isVidBulk = selectedMedia.type === "bulk" && isVideoBulkType(selectedMedia);
-                                if (!isPhotoType && !isVidBulk) return null;
-                                const selectedItems = isVidBulk ? buildVideoItems(selectedMedia) : buildPhotoItems(selectedMedia);
+                                const isSingleVideo = selectedMedia.type === "video";
+                                if (!isPhotoType && !isVidBulk && !isSingleVideo) return null;
+                                const selectedItems = isSingleVideo
+                                    ? [selectedMedia]
+                                    : isVidBulk
+                                        ? buildVideoItems(selectedMedia)
+                                        : buildPhotoItems(selectedMedia);
                                 const totalPhotos = selectedItems.length;
                                 const currentIndex = totalPhotos > 0
                                     ? Math.min(
@@ -1096,6 +1242,24 @@ const ProjectDetails: React.FC = () => {
                                                 className="w-full h-auto max-h-[90vh] object-contain"
                                             />
                                         )}
+
+                                        <button
+                                            type="button"
+                                            onClick={(event) => {
+                                                event.stopPropagation();
+                                                downloadMedia({
+                                                    url: selectedPhoto.url,
+                                                    fileName: selectedPhoto.originalName,
+                                                    mimeType: selectedPhoto.mimeType,
+                                                    fallbackName: localizedToString(selectedMedia.caption) || "media",
+                                                });
+                                            }}
+                                            className="absolute top-4 right-16 z-10 p-2 bg-black/50 hover:bg-black/70 rounded-full text-white transition-colors"
+                                            title={tr("download_full_quality", "Download full quality")}
+                                            aria-label={tr("download_full_quality", "Download full quality")}
+                                        >
+                                            <Download className="w-5 h-5" />
+                                        </button>
 
                                         {totalPhotos > 1 && (
                                             <>
