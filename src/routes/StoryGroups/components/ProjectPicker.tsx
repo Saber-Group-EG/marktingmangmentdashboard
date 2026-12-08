@@ -1,14 +1,14 @@
 import { useMemo, useState } from "react";
 import { Check, FolderOpen, Loader2, Search } from "lucide-react";
 import type { Project } from "@/api/interfaces/projectInterface";
-import { useProjectsPaginated } from "@/hooks/queries";
+import { useProjectsPaginated, useProjectCompanies } from "@/hooks/queries";
 import { useLang } from "@/hooks/useLang";
 import { getProxiedCoverUrl } from "@/utils/proxy";
-import { getProjectCoverUrl, getProjectLocalizedTitle } from "../utils/projectSource";
+import { buildCompanyNameMap, getProjectCompanyName, getProjectCoverUrl, getProjectLocalizedTitle } from "../utils/projectSource";
 
 interface ProjectPickerProps {
-    selectedId?: string;
-    onSelect: (project: Project) => void;
+    selectedIds: string[];
+    onToggle: (project: Project) => void;
     disabled?: boolean;
 }
 
@@ -17,30 +17,42 @@ const tr = (t: (key: string) => string, key: string, fallback: string): string =
     return !value || value === key ? fallback : value;
 };
 
-const ProjectPicker = ({ selectedId, onSelect, disabled = false }: ProjectPickerProps) => {
+const ProjectPicker = ({ selectedIds, onToggle, disabled = false }: ProjectPickerProps) => {
     const { t, lang } = useLang();
     const [search, setSearch] = useState("");
     const { data, isLoading, isError } = useProjectsPaginated({ PageCount: "all" });
+    // Projects may reference a company by id only, so the company list is used
+    // to resolve the name shown under each project title and in the search.
+    const { data: projectCompanies = [] } = useProjectCompanies();
     const projects = useMemo(() => data?.data || [], [data]);
+    const companyNames = useMemo(() => buildCompanyNameMap(projectCompanies), [projectCompanies]);
+    const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
 
     const filtered = useMemo(() => {
         const query = search.trim().toLowerCase();
         if (!query) return projects;
         return projects.filter((project) => {
             const title = getProjectLocalizedTitle(project);
-            return [title.ar, title.en, project.name].filter(Boolean).some((value) => value.toLowerCase().includes(query));
+            const companyName = getProjectCompanyName(project, companyNames);
+            return [title.ar, title.en, project.name, companyName]
+                .filter(Boolean)
+                .some((value) => value.toLowerCase().includes(query));
         });
-    }, [projects, search]);
+    }, [projects, search, companyNames]);
 
     return (
         <div className="border-light-200/70 dark:border-dark-700/70 dark:bg-dark-900/60 rounded-2xl border bg-white/80 p-4">
             <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h3 className="text-light-900 dark:text-dark-50 text-sm font-semibold">
-                        {tr(t, "step_select_project", "Step 1 — Select a project")}
+                        {tr(t, "step_select_projects", "Step 1 — Select projects")}
                     </h3>
                     <p className="text-light-600 dark:text-dark-300 mt-0.5 text-xs">
-                        {tr(t, "project_picker_hint", "Videos are copied from the project — nothing is re-uploaded.")}
+                        {tr(
+                            t,
+                            "project_picker_hint",
+                            "Pick one or more projects. Their photos and videos are copied into the group — nothing is re-uploaded.",
+                        )}
                     </p>
                 </div>
                 <div className="relative sm:w-64">
@@ -49,7 +61,7 @@ const ProjectPicker = ({ selectedId, onSelect, disabled = false }: ProjectPicker
                         type="search"
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
-                        placeholder={tr(t, "search_projects", "Search projects...")}
+                        placeholder={tr(t, "search_projects_or_companies", "Search projects or companies...")}
                         disabled={disabled}
                         className="input w-full pr-3 pl-9 disabled:opacity-50"
                     />
@@ -74,15 +86,17 @@ const ProjectPicker = ({ selectedId, onSelect, disabled = false }: ProjectPicker
                         const title = getProjectLocalizedTitle(project);
                         const label =
                             ((lang === "ar" ? title.ar : title.en) || title.en || title.ar).trim() || tr(t, "untitled_project", "Untitled project");
+                        const companyName = getProjectCompanyName(project, companyNames);
                         const cover = getProjectCoverUrl(project);
-                        const isSelected = !!selectedId && selectedId === (project.id || "");
+                        const isSelected = !!project.id && selected.has(project.id);
 
                         return (
                             <li key={project.id || `project-${index}`}>
                                 <button
                                     type="button"
-                                    onClick={() => onSelect(project)}
+                                    onClick={() => onToggle(project)}
                                     disabled={disabled}
+                                    aria-pressed={isSelected}
                                     className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start transition-all disabled:opacity-50 ${
                                         isSelected
                                             ? "border-light-500 bg-light-500/5 ring-light-500/40 dark:border-secdark-700 dark:bg-secdark-700/10 dark:ring-secdark-700/50 ring-1"
@@ -105,6 +119,9 @@ const ProjectPicker = ({ selectedId, onSelect, disabled = false }: ProjectPicker
                                     </span>
                                     <span className="min-w-0 flex-1">
                                         <span className="text-light-900 dark:text-dark-50 block truncate text-sm font-semibold">{label}</span>
+                                        {companyName && (
+                                            <span className="text-light-500 dark:text-dark-400 mt-0.5 block truncate text-xs">{companyName}</span>
+                                        )}
                                     </span>
                                     <span
                                         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${

@@ -1,15 +1,15 @@
 import { useMemo } from "react";
-import { Check, Film, Loader2 } from "lucide-react";
+import { Check, Film, Image as ImageIcon, Loader2 } from "lucide-react";
 import { useProject } from "@/hooks/queries";
 import { useLang } from "@/hooks/useLang";
 import { cn } from "@/utils/cn";
 import { getProxiedCoverUrl } from "@/utils/proxy";
-import { extractProjectVideoItems, type ProjectVideoCandidate } from "../utils/projectSource";
+import { extractProjectMediaItems, getProjectLocalizedTitle, type ProjectMediaCandidate } from "../utils/projectSource";
 
 interface ProjectVideoPickerProps {
-    projectId?: string;
+    projectId: string;
     selectedUrls: string[];
-    onToggle: (candidate: ProjectVideoCandidate) => void;
+    onToggle: (candidate: ProjectMediaCandidate) => void;
     disabled?: boolean;
 }
 
@@ -19,18 +19,14 @@ const tr = (t: (key: string) => string, key: string, fallback: string): string =
 };
 
 const ProjectVideoPicker = ({ projectId, selectedUrls, onToggle, disabled = false }: ProjectVideoPickerProps) => {
-    const { t } = useLang();
+    const { t, lang } = useLang();
     const { data: project, isLoading, isError } = useProject(projectId);
-    const videos = useMemo(() => extractProjectVideoItems(project?.material), [project?.material]);
+    const media = useMemo(() => extractProjectMediaItems(project?.material), [project?.material]);
     const selected = useMemo(() => new Set(selectedUrls), [selectedUrls]);
 
-    if (!projectId) {
-        return (
-            <p className="border-light-300 text-light-600 dark:border-dark-600 dark:text-dark-300 rounded-2xl border border-dashed px-4 py-8 text-center text-sm">
-                {tr(t, "select_project_hint", "Select a project to see its videos.")}
-            </p>
-        );
-    }
+    const title = project ? getProjectLocalizedTitle(project) : { ar: "", en: "" };
+    const projectLabel = ((lang === "ar" ? title.ar : title.en) || title.en || title.ar).trim();
+    const selectedCount = media.filter((item) => selected.has(item.url)).length;
 
     if (isLoading) {
         return (
@@ -45,41 +41,46 @@ const ProjectVideoPicker = ({ projectId, selectedUrls, onToggle, disabled = fals
     }
 
     if (isError) {
-        return <p className="text-danger-500 py-8 text-center text-sm">{tr(t, "project_load_failed", "Failed to load project videos")}</p>;
+        return <p className="text-danger-500 py-8 text-center text-sm">{tr(t, "project_load_failed", "Failed to load project media")}</p>;
     }
 
     return (
         <div className="border-light-200/70 dark:border-dark-700/70 dark:bg-dark-900/60 rounded-2xl border bg-white/80 p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h3 className="text-light-900 dark:text-dark-50 text-sm font-semibold">
-                        {tr(t, "step_select_videos", "Step 2 — Select videos")}
+                <div className="min-w-0">
+                    <h3 className="text-light-900 dark:text-dark-50 truncate text-sm font-semibold">
+                        {tr(t, "step_select_media", "Step 2 — Select photos & videos")}
                     </h3>
-                    <p className="text-light-600 dark:text-dark-300 mt-0.5 text-xs">
-                        {tr(t, "select_videos_hint", "Tap a video to add or remove it from the group.")}
+                    <p className="text-light-600 dark:text-dark-300 mt-0.5 truncate text-xs">
+                        {projectLabel
+                            ? `${projectLabel} · ${tr(t, "select_media_hint", "Tap a photo or video to add or remove it from the group.")}`
+                            : tr(t, "select_media_hint", "Tap a photo or video to add or remove it from the group.")}
                     </p>
                 </div>
                 <span className="border-light-200 bg-light-50 text-light-700 dark:border-dark-600 dark:bg-dark-800 dark:text-dark-200 rounded-full border px-2.5 py-1 text-xs font-semibold">
-                    {selected.size} / {videos.length}
+                    {selectedCount} / {media.length}
                 </span>
             </div>
 
-            {videos.length === 0 ? (
+            {media.length === 0 ? (
                 <p className="text-light-600 dark:text-dark-300 py-8 text-center text-sm">
-                    {tr(t, "no_project_videos", "This project has no videos.")}
+                    {tr(t, "no_project_media", "This project has no photos or videos.")}
                 </p>
             ) : (
                 <ul className="grid max-h-[460px] grid-cols-2 gap-3 overflow-y-auto p-0.5 sm:grid-cols-3">
-                    {videos.map((video, index) => {
-                        const isSelected = selected.has(video.url);
-                        const label = (video.originalName || "").trim() || `${tr(t, "video", "Video")} ${index + 1}`;
-                        const poster = video.thumbnail ? getProxiedCoverUrl(video.thumbnail, { width: 320, quality: 60 }) : "";
+                    {media.map((item, index) => {
+                        const isSelected = selected.has(item.url);
+                        const label =
+                            (item.originalName || "").trim() ||
+                            `${item.type === "photo" ? tr(t, "photo", "Photo") : tr(t, "video", "Video")} ${index + 1}`;
+                        const poster = item.thumbnail ? getProxiedCoverUrl(item.thumbnail, { width: 320, quality: 60 }) : "";
+                        const photoPreview = item.type === "photo" ? getProxiedCoverUrl(item.url, { width: 320, quality: 60 }) : "";
 
                         return (
-                            <li key={`${video.url}-${index}`}>
+                            <li key={`${item.url}-${index}`}>
                                 <button
                                     type="button"
-                                    onClick={() => onToggle(video)}
+                                    onClick={() => onToggle(item)}
                                     disabled={disabled}
                                     aria-pressed={isSelected}
                                     className={cn(
@@ -90,7 +91,14 @@ const ProjectVideoPicker = ({ projectId, selectedUrls, onToggle, disabled = fals
                                     )}
                                 >
                                     <span className="bg-dark-950 relative block aspect-video w-full overflow-hidden">
-                                        {poster ? (
+                                        {photoPreview ? (
+                                            <img
+                                                src={photoPreview}
+                                                alt=""
+                                                loading="lazy"
+                                                className="h-full w-full object-cover"
+                                            />
+                                        ) : poster ? (
                                             <img
                                                 src={poster}
                                                 alt=""
@@ -99,18 +107,16 @@ const ProjectVideoPicker = ({ projectId, selectedUrls, onToggle, disabled = fals
                                             />
                                         ) : (
                                             <video
-                                                src={video.url}
+                                                src={item.url}
                                                 preload="metadata"
                                                 muted
                                                 playsInline
                                                 className="h-full w-full object-cover"
                                             />
                                         )}
-                                        <span className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 transition-opacity group-hover:opacity-100">
-                                            <Film
-                                                size={18}
-                                                className="text-white"
-                                            />
+                                        <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                                            {item.type === "photo" ? <ImageIcon size={10} /> : <Film size={10} />}
+                                            {item.type === "photo" ? tr(t, "photo", "Photo") : tr(t, "video", "Video")}
                                         </span>
                                         {isSelected && (
                                             <span className="bg-light-500 dark:bg-secdark-700 absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full text-white shadow">

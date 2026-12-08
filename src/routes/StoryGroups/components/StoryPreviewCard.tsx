@@ -24,7 +24,7 @@ const localizedSubtitle = (subtitle: StoryLocalizedText | undefined, lang: "ar" 
 
 /**
  * Instagram-style story card. The top segment count is driven by the amount of
- * videos in the group so the bar grows as videos are added.
+ * media in the group so the bar grows as photos and videos are added.
  */
 const StoryPreviewCard = ({ title, videoCount, subtitle, coverUrl, className }: StoryPreviewCardProps) => {
     const { t, lang } = useLang();
@@ -78,7 +78,7 @@ const StoryPreviewCard = ({ title, videoCount, subtitle, coverUrl, className }: 
                         <span className="block truncate text-sm font-bold text-white">{displayTitle}</span>
                         <span className="block truncate text-[11px] text-white/75">
                             {displaySubtitle ||
-                                `${tr(t, "story_card_reel", "Reel")} · ${videoCount} ${tr(t, "story_card_videos", "videos")}`}
+                                `${tr(t, "story_card_reel", "Reel")} · ${videoCount} ${tr(t, "story_group_media", "photos & videos")}`}
                         </span>
                     </span>
                 </div>

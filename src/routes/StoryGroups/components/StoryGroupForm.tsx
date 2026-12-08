@@ -1,5 +1,5 @@
 import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import { Check, Clapperboard, ImagePlus, Loader2, Plus } from "lucide-react";
+import { Check, FolderOpen, ImagePlus, Loader2, Plus, X } from "lucide-react";
 import type { Project } from "@/api/interfaces/projectInterface";
 import type { StoryGroup, StoryGroupCreate } from "@/api/interfaces/storyGroupInterface";
 import UploadProgressOverlay from "@/components/UploadProgressOverlay";
@@ -23,7 +23,14 @@ import {
     type DraftVideoItem,
     type ResolvedUpload,
 } from "../utils/draftVideo";
-import { getProjectCoverUrl, getProjectLocalizedTitle, storyGroupTitleForLang, toCoverPayload, toSubtitlePayload } from "../utils/projectSource";
+import {
+    getProjectCoverUrl,
+    getProjectLocalizedTitle,
+    storyGroupTitleForLang,
+    toCoverPayload,
+    toSubtitlePayload,
+    type ProjectMediaCandidate,
+} from "../utils/projectSource";
 
 const STORY_GROUP_UPLOAD_FOLDER = "Markting/storygroups";
 
@@ -77,6 +84,7 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
             .map((material) =>
                 createProjectDraftItem({
                     url: material.url,
+                    type: material.type,
                     mimeType: material.mimeType,
                     size: material.size,
                     originalName: material.originalName,
@@ -84,7 +92,7 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
                 }),
             ),
     );
-    const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>();
+    const [selectedProjects, setSelectedProjects] = useState<Project[]>([]);
     const [preparing, setPreparing] = useState(false);
     const [error, setError] = useState("");
 
@@ -115,20 +123,43 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
         });
     };
 
-    const handleProjectSelect = (project: Project) => {
-        setSelectedProjectId(project.id || undefined);
-
-        const title = getProjectLocalizedTitle(project);
-        const ar = (title.ar || title.en || "").trim();
-        const en = (title.en || title.ar || "").trim();
-        if (ar) setTitleAr(ar);
-        if (en) setTitleEn(en);
-
-        const projectCover = getProjectCoverUrl(project);
-        if (projectCover) {
-            setCoverRemoved(false);
-            applyCoverUrl(projectCover);
+    const handleProjectToggle = (project: Project) => {
+        const isSelected = selectedProjects.some((item) => item.id === project.id);
+        if (isSelected) {
+            setSelectedProjects((previous) => previous.filter((item) => item.id !== project.id));
+            return;
         }
+
+        // The first selected project seeds the title and cover so the common
+        // single-project case needs no extra typing; later projects only add
+        // their media and never overwrite what the user already typed.
+        if (selectedProjects.length === 0) {
+            const title = getProjectLocalizedTitle(project);
+            const ar = (title.ar || title.en || "").trim();
+            const en = (title.en || title.ar || "").trim();
+            if (ar) setTitleAr(ar);
+            if (en) setTitleEn(en);
+
+            const projectCover = getProjectCoverUrl(project);
+            if (projectCover) {
+                setCoverRemoved(false);
+                applyCoverUrl(projectCover);
+            }
+        }
+
+        setSelectedProjects((previous) => [...previous, project]);
+    };
+
+    const handleMediaToggle = (candidate: ProjectMediaCandidate) => {
+        setItems((previous) => {
+            const exists = previous.some((item) => item.url === candidate.url);
+            if (exists) {
+                const target = previous.find((item) => item.url === candidate.url);
+                if (target) releaseDraftItem(target);
+                return previous.filter((item) => item.url !== candidate.url);
+            }
+            return [...previous, createProjectDraftItem(candidate)];
+        });
     };
 
     const handleCoverSelect = (event: ChangeEvent<HTMLInputElement>) => {
@@ -148,7 +179,7 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
         });
     };
 
-    const handleVideoFiles = async (event: ChangeEvent<HTMLInputElement>) => {
+    const handleMediaFiles = async (event: ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(event.target.files || []);
         event.target.value = "";
         if (files.length === 0) return;
@@ -159,7 +190,7 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
             const drafts = await Promise.all(files.map((file) => createUploadDraftItem(file)));
             setItems((previous) => [...previous, ...drafts]);
         } catch (cause) {
-            setError(getApiErrorMessage(cause, tr(t, "video_prepare_failed", "Failed to read video files")));
+            setError(getApiErrorMessage(cause, tr(t, "media_prepare_failed", "Failed to read media files")));
         } finally {
             setPreparing(false);
         }
@@ -191,7 +222,7 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
             return;
         }
         if (items.length === 0) {
-            setError(tr(t, "story_group_videos_required", "Select at least one video"));
+            setError(tr(t, "story_group_media_required", "Select at least one photo or video"));
             return;
         }
 
@@ -207,7 +238,10 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
                 try {
                     await upload.run({
                         title: tr(t, "uploading_story_assets", "Uploading story group assets..."),
-                        label: pending.length > 0 ? `${pending.length} ${tr(t, "story_card_videos", "videos")}` : tr(t, "cover_image", "Cover image"),
+                        label:
+                            pending.length > 0
+                                ? `${pending.length} ${tr(t, "story_group_media", "photos & videos")}`
+                                : tr(t, "cover_image", "Cover image"),
                         task: async (report) => {
                             const totalSteps = pending.length + (coverNeedsUpload ? 1 : 0);
                             let completed = 0;
@@ -218,15 +252,16 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
                             };
 
                             for (const item of pending) {
+                                const isPhoto = item.type === "photo";
                                 const uploaded = await uploadFileToR2(item.file, {
-                                    fileName: item.originalName || `story-video-${Date.now()}.mp4`,
+                                    fileName: item.originalName || `story-${isPhoto ? "photo" : "video"}-${Date.now()}.${isPhoto ? "jpg" : "mp4"}`,
                                     folder: STORY_GROUP_UPLOAD_FOLDER,
-                                    resourceType: "video",
+                                    resourceType: isPhoto ? "image" : "video",
                                     onProgress: reportFileProgress,
                                 });
 
                                 let thumbnailUrl: string | undefined;
-                                if (item.thumbnail && isDataUrl(item.thumbnail)) {
+                                if (!isPhoto && item.thumbnail && isDataUrl(item.thumbnail)) {
                                     const baseName = (item.originalName || "story-video").replace(/\.[^.]+$/, "");
                                     const uploadedThumbnail = await uploadThumbnailToR2(item.thumbnail, {
                                         fileName: `${baseName}-thumb.jpg`,
@@ -289,7 +324,7 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
 
             const material = buildStoryMaterials(items, resolved);
             if (material.length === 0) {
-                setError(tr(t, "story_group_videos_required", "Select at least one video"));
+                setError(tr(t, "story_group_media_required", "Select at least one photo or video"));
                 return;
             }
 
@@ -341,10 +376,14 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <h2 className="text-light-900 dark:text-dark-50 text-sm font-semibold">
-                                {tr(t, "story_group_source", "Where do the videos come from?")}
+                                {tr(t, "story_group_source", "Where do the media come from?")}
                             </h2>
                             <p className="text-light-600 dark:text-dark-300 mt-0.5 text-xs">
-                                {tr(t, "story_group_source_hint", "Inherit videos from an existing project or build the group from scratch.")}
+                                {tr(
+                                    t,
+                                    "story_group_source_hint",
+                                    "Inherit photos and videos from one or more projects, or build the group from scratch.",
+                                )}
                             </p>
                         </div>
                         <div className="bg-light-100 dark:bg-dark-800 inline-flex rounded-xl p-1">
@@ -369,55 +408,75 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
 
                     {mode === "inherit" ? (
                         <div className="mt-4 space-y-4">
-                            {selectedProjectId ? (
-                                <div className="border-light-200 bg-light-50 dark:border-dark-700 dark:bg-dark-800 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2">
-                                    <span className="text-light-800 dark:text-dark-200 inline-flex items-center gap-2 text-sm font-medium">
-                                        <Clapperboard
-                                            size={15}
-                                            className="shrink-0"
-                                        />
-                                        {tr(t, "inherit_project_selected", "Videos are copied from the selected project")}
-                                    </span>
+                            <ProjectPicker
+                                selectedIds={selectedProjects.map((project) => project.id).filter(Boolean)}
+                                onToggle={handleProjectToggle}
+                                disabled={disabled}
+                            />
+
+                            {selectedProjects.length > 0 && (
+                                <div className="border-light-200 bg-light-50 dark:border-dark-700 dark:bg-dark-800 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2">
+                                    {selectedProjects.map((project) => {
+                                        const projectTitle = getProjectLocalizedTitle(project);
+                                        const label =
+                                            ((lang === "ar" ? projectTitle.ar : projectTitle.en) || projectTitle.en || projectTitle.ar).trim() ||
+                                            tr(t, "untitled_project", "Untitled project");
+
+                                        return (
+                                            <span
+                                                key={project.id}
+                                                className="border-light-200 bg-light-100 text-light-800 dark:border-dark-600 dark:bg-dark-700 dark:text-dark-100 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium"
+                                            >
+                                                <FolderOpen
+                                                    size={13}
+                                                    className="shrink-0"
+                                                />
+                                                <span className="max-w-[180px] truncate">{label}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleProjectToggle(project)}
+                                                    disabled={disabled}
+                                                    aria-label={tr(t, "remove_project", "Remove project")}
+                                                    className="text-light-500 hover:text-danger-500 dark:text-dark-400 shrink-0 disabled:opacity-50"
+                                                >
+                                                    <X size={12} />
+                                                </button>
+                                            </span>
+                                        );
+                                    })}
                                     <button
                                         type="button"
-                                        onClick={() => setSelectedProjectId(undefined)}
+                                        onClick={() => setSelectedProjects([])}
                                         disabled={disabled}
-                                        className="btn-ghost h-8 rounded-lg px-3 text-xs disabled:opacity-50"
+                                        className="btn-ghost ms-auto h-7 rounded-lg px-2 text-xs disabled:opacity-50"
                                     >
-                                        {tr(t, "change_project", "Change project")}
+                                        {tr(t, "clear_projects", "Clear")}
                                     </button>
                                 </div>
-                            ) : (
-                                <ProjectPicker
-                                    selectedId={selectedProjectId}
-                                    onSelect={handleProjectSelect}
-                                    disabled={disabled}
-                                />
                             )}
 
-                            <ProjectVideoPicker
-                                projectId={selectedProjectId}
-                                selectedUrls={selectedUrls}
-                                disabled={disabled}
-                                onToggle={(candidate) => {
-                                    setItems((previous) => {
-                                        const exists = previous.some((item) => item.url === candidate.url);
-                                        if (exists) {
-                                            const target = previous.find((item) => item.url === candidate.url);
-                                            if (target) releaseDraftItem(target);
-                                            return previous.filter((item) => item.url !== candidate.url);
-                                        }
-                                        return [...previous, createProjectDraftItem(candidate)];
-                                    });
-                                }}
-                            />
+                            {selectedProjects.length === 0 ? (
+                                <p className="border-light-300 text-light-600 dark:border-dark-600 dark:text-dark-300 rounded-xl border border-dashed px-4 py-4 text-sm">
+                                    {tr(t, "select_project_hint", "Select a project to see its photos and videos.")}
+                                </p>
+                            ) : (
+                                selectedProjects.map((project) => (
+                                    <ProjectVideoPicker
+                                        key={project.id}
+                                        projectId={project.id}
+                                        selectedUrls={selectedUrls}
+                                        disabled={disabled}
+                                        onToggle={handleMediaToggle}
+                                    />
+                                ))
+                            )}
                         </div>
                     ) : (
                         <p className="border-light-300 text-light-600 dark:border-dark-600 dark:text-dark-300 mt-4 rounded-xl border border-dashed px-4 py-4 text-sm">
                             {tr(
                                 t,
                                 "create_new_hint",
-                                "Enter the titles below, optionally upload a cover image, then add the videos you want in this story group.",
+                                "Enter the titles below, optionally upload a cover image, then add the photos and videos you want in this story group.",
                             )}
                         </p>
                     )}
@@ -533,9 +592,9 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
                 <section className="border-light-200/70 dark:border-dark-700/70 dark:bg-dark-900/65 rounded-2xl border bg-white/90 p-4 shadow-sm sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <h2 className="text-light-900 dark:text-dark-50 text-sm font-semibold">{tr(t, "add_more_videos", "Add more videos")}</h2>
+                            <h2 className="text-light-900 dark:text-dark-50 text-sm font-semibold">{tr(t, "add_more_media", "Add more media")}</h2>
                             <p className="text-light-600 dark:text-dark-300 mt-0.5 text-xs">
-                                {tr(t, "add_more_videos_hint", "New files are uploaded to the story groups folder when you save.")}
+                                {tr(t, "add_more_media_hint", "New photos and videos are uploaded to the story groups folder when you save.")}
                             </p>
                         </div>
                         <label className={cn("btn-secondary cursor-pointer rounded-xl text-sm", disabled && "pointer-events-none opacity-50")}>
@@ -547,12 +606,12 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
                             ) : (
                                 <Plus size={16} />
                             )}
-                            <span>{tr(t, "add_videos", "Add videos")}</span>
+                            <span>{tr(t, "add_media", "Add photos & videos")}</span>
                             <input
                                 type="file"
-                                accept="video/*"
+                                accept="image/*,video/*"
                                 multiple
-                                onChange={handleVideoFiles}
+                                onChange={handleMediaFiles}
                                 disabled={disabled}
                                 className="hidden"
                             />
@@ -562,7 +621,7 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
                     <div className="mt-4">
                         <div className="mb-2 flex items-center justify-between gap-2">
                             <h3 className="text-light-500 dark:text-dark-400 text-xs font-semibold tracking-[0.08em] uppercase">
-                                {tr(t, "selected_videos", "Selected videos")}
+                                {tr(t, "selected_media", "Selected media")}
                             </h3>
                             <span className="border-light-200 bg-light-50 text-light-700 dark:border-dark-600 dark:bg-dark-800 dark:text-dark-200 rounded-full border px-2.5 py-0.5 text-xs font-semibold">
                                 {items.length}

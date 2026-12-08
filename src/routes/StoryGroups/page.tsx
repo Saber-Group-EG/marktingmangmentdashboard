@@ -173,7 +173,7 @@ const StoryGroupsPage = () => {
                                 {tr(
                                     t,
                                     "story_groups_page_sub",
-                                    "Group videos into story-style reels and drag to set their order on the landing page.",
+                                    "Group photos and videos into story-style reels and drag to set their order on the landing page.",
                                 )}
                             </p>
                         </div>

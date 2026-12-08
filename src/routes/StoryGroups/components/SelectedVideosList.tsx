@@ -5,7 +5,7 @@ import { Clock3, GripVertical, Loader2, X } from "lucide-react";
 import { useLang } from "@/hooks/useLang";
 import { cn } from "@/utils/cn";
 import { getProxiedCoverUrl } from "@/utils/proxy";
-import { getItemLabel, isPendingUpload, type DraftVideoItem } from "../utils/draftVideo";
+import { getItemLabel, isHttpUrl, isPendingUpload, type DraftVideoItem } from "../utils/draftVideo";
 
 interface SelectedVideosListProps {
     items: DraftVideoItem[];
@@ -33,7 +33,10 @@ const SortableVideoRow = ({ item, index, label, disabled, onRemove }: SortableVi
         disabled,
     });
 
-    const preview = item.thumbnail ? getProxiedCoverUrl(item.thumbnail, { width: 160, quality: 60 }) : item.previewUrl || item.url;
+    const isPhoto = item.type === "photo";
+    const remoteThumb = item.thumbnail ? getProxiedCoverUrl(item.thumbnail, { width: 160, quality: 60 }) : "";
+    const remotePhoto = isPhoto && isHttpUrl(item.url) ? getProxiedCoverUrl(item.url, { width: 160, quality: 60 }) : "";
+    const preview = item.previewUrl || remoteThumb || remotePhoto || (isPhoto ? "" : item.url);
     const pending = isPendingUpload(item);
 
     return (
@@ -49,7 +52,7 @@ const SortableVideoRow = ({ item, index, label, disabled, onRemove }: SortableVi
         >
             <button
                 type="button"
-                aria-label={tr(t, "reorder_video", "Reorder video")}
+                aria-label={tr(t, "reorder_media", "Reorder media")}
                 disabled={disabled}
                 {...attributes}
                 {...listeners}
@@ -65,7 +68,7 @@ const SortableVideoRow = ({ item, index, label, disabled, onRemove }: SortableVi
 
             <span className="bg-dark-950 h-11 w-16 shrink-0 overflow-hidden rounded-lg">
                 {preview ? (
-                    item.thumbnail ? (
+                    isPhoto || item.thumbnail ? (
                         <img
                             src={preview}
                             alt=""
@@ -107,7 +110,7 @@ const SortableVideoRow = ({ item, index, label, disabled, onRemove }: SortableVi
                 type="button"
                 onClick={() => onRemove(item)}
                 disabled={disabled}
-                aria-label={tr(t, "remove_video", "Remove video")}
+                aria-label={tr(t, "remove_media", "Remove media")}
                 className="btn-ghost text-danger-500 shrink-0 rounded-lg p-1.5 disabled:opacity-40"
             >
                 <X size={16} />
@@ -135,7 +138,7 @@ const SelectedVideosList = ({ items, onChange, disabled = false }: SelectedVideo
     if (items.length === 0) {
         return (
             <p className="border-light-300 text-light-600 dark:border-dark-600 dark:text-dark-300 rounded-2xl border border-dashed px-4 py-8 text-center text-sm">
-                {tr(t, "no_videos_selected", "No videos selected yet.")}
+                {tr(t, "no_media_selected", "No photos or videos selected yet.")}
             </p>
         );
     }
@@ -156,7 +159,7 @@ const SelectedVideosList = ({ items, onChange, disabled = false }: SelectedVideo
                             key={item.key}
                             item={item}
                             index={index}
-                            label={getItemLabel(item, tr(t, "video", "Video"))}
+                            label={getItemLabel(item, item.type === "photo" ? tr(t, "photo", "Photo") : tr(t, "video", "Video"))}
                             disabled={disabled}
                             onRemove={handleRemove}
                         />

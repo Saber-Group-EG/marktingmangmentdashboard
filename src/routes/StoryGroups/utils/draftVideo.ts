@@ -1,12 +1,13 @@
 import { captureVideoThumbnail } from "@/utils/videoThumbnail";
 import type { StoryMaterial } from "@/api/interfaces/storyGroupInterface";
-import type { ProjectVideoCandidate } from "./projectSource";
+import type { ProjectMediaCandidate, ProjectMediaType } from "./projectSource";
 
 export interface DraftVideoItem {
     /** Stable dnd-kit id, unique per row. */
     key: string;
     /** Remote http(s) URL; empty while a freshly picked file is still pending upload. */
     url: string;
+    type: ProjectMediaType;
     mimeType?: string;
     size?: number;
     originalName?: string;
@@ -35,10 +36,11 @@ export const isHttpUrl = (value?: string): value is string => /^https?:\/\//i.te
 
 export const isPendingUpload = (item: DraftVideoItem): item is DraftVideoItem & { file: File } => !!item.file && !isHttpUrl(item.url);
 
-export const createProjectDraftItem = (candidate: ProjectVideoCandidate): DraftVideoItem => {
+export const createProjectDraftItem = (candidate: ProjectMediaCandidate): DraftVideoItem => {
     const item: DraftVideoItem = {
         key: nextDraftKey(),
         url: candidate.url,
+        type: candidate.type,
         source: "project",
     };
     if (candidate.mimeType) item.mimeType = candidate.mimeType;
@@ -48,11 +50,15 @@ export const createProjectDraftItem = (candidate: ProjectVideoCandidate): DraftV
     return item;
 };
 
+export const isPhotoFile = (file: File): boolean => file.type.startsWith("image/");
+
 export const createUploadDraftItem = async (file: File): Promise<DraftVideoItem> => {
-    const thumbnail = await captureVideoThumbnail(file);
+    const type: ProjectMediaType = isPhotoFile(file) ? "photo" : "video";
+    const thumbnail = type === "video" ? await captureVideoThumbnail(file) : "";
     const item: DraftVideoItem = {
         key: nextDraftKey(),
         url: "",
+        type,
         file,
         previewUrl: URL.createObjectURL(file),
         source: "upload",
@@ -80,7 +86,7 @@ export const buildStoryMaterials = (items: DraftVideoItem[], resolved: Map<strin
             const thumbnailSource = upload?.thumbnail ?? item.thumbnail;
             const thumbnail = isHttpUrl(thumbnailSource) ? thumbnailSource : undefined;
 
-            const material: StoryMaterial = { type: "video", url, order: index };
+            const material: StoryMaterial = { type: item.type, url, order: index };
             if (item.mimeType) material.mimeType = item.mimeType;
             if (item.size !== undefined) material.size = item.size;
             if (item.originalName) material.originalName = item.originalName;

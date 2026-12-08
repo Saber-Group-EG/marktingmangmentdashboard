@@ -6,10 +6,14 @@ import type { StoryGroup, StoryGroupCover, StoryLocalizedText } from "@/api/inte
 export type ProjectSource = Project & {
     localizedName?: unknown;
     coverImage?: unknown;
+    company?: unknown;
 };
 
-export interface ProjectVideoCandidate {
+export type ProjectMediaType = "photo" | "video";
+
+export interface ProjectMediaCandidate {
     url: string;
+    type: ProjectMediaType;
     mimeType?: string;
     size?: number;
     originalName?: string;
@@ -23,9 +27,26 @@ const asRecord = (value: unknown): UnknownRecord | null =>
 
 const asString = (value: unknown): string => (typeof value === "string" ? value : "");
 
-const isVideoType = (value: unknown): boolean => value === "video";
+// Company names arrive either as plain strings or as { en, ar } / { name }
+// objects depending on how the reference was populated, so every shape is read.
+const readDisplayName = (value: unknown): string => {
+    const direct = asString(value).trim();
+    if (direct) return direct;
+    const record = asRecord(value);
+    if (!record) return "";
+    return readDisplayName(record.en) || readDisplayName(record.ar) || readDisplayName(record.name);
+};
 
-const isVideoMime = (value: unknown): boolean => typeof value === "string" && value.startsWith("video/");
+const OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
+
+const looksLikeObjectId = (value: string): boolean => OBJECT_ID_RE.test(value);
+
+const readEntityId = (value: unknown): string => {
+    const direct = asString(value).trim();
+    if (direct && looksLikeObjectId(direct)) return direct;
+    const record = asRecord(value);
+    return asString(record?._id).trim() || asString(record?.id).trim();
+};
 
 const readOrder = (value: UnknownRecord | null): number => {
     const order = value?.order;
@@ -39,11 +60,20 @@ const readThumbnail = (value: UnknownRecord): string | undefined => {
     return nested ? asString(nested.url).trim() || undefined : undefined;
 };
 
-const toCandidate = (record: UnknownRecord, inheritedMime?: unknown): ProjectVideoCandidate | null => {
+const resolveMediaType = (record: UnknownRecord, inheritedMime?: unknown): ProjectMediaType | null => {
+    if (record.type === "video") return "video";
+    if (record.type === "photo" || record.type === "before_after") return "photo";
+    const mimeType = asString(record.mimeType).trim() || asString(inheritedMime).trim();
+    if (mimeType.startsWith("video/")) return "video";
+    if (mimeType.startsWith("image/")) return "photo";
+    return null;
+};
+
+const toCandidate = (record: UnknownRecord, type: ProjectMediaType, inheritedMime?: unknown): ProjectMediaCandidate | null => {
     const url = asString(record.url).trim();
     if (!url) return null;
 
-    const candidate: ProjectVideoCandidate = { url };
+    const candidate: ProjectMediaCandidate = { url, type };
     const mimeType = asString(record.mimeType).trim() || asString(inheritedMime).trim();
     if (mimeType) candidate.mimeType = mimeType;
     if (typeof record.size === "number" && Number.isFinite(record.size)) candidate.size = record.size;
@@ -55,16 +85,15 @@ const toCandidate = (record: UnknownRecord, inheritedMime?: unknown): ProjectVid
 };
 
 /**
- * Flattens `project.material` into a de-duplicated list of video entries:
- * top level entries typed `video` (or with a video mime type) plus every entry
- * nested inside an `items[]` group that looks like a video — the same shape
- * PreviewProject uses to render a project's videos.
+ * Flattens `project.material` into a de-duplicated list of photo and video
+ * entries: top level typed entries plus every entry nested inside an `items[]`
+ * group — the same shape PreviewProject uses to render a project's media.
  */
-export const extractProjectVideoItems = (materials: unknown): ProjectVideoCandidate[] => {
+export const extractProjectMediaItems = (materials: unknown): ProjectMediaCandidate[] => {
     if (!Array.isArray(materials)) return [];
 
     const sorted = [...materials].sort((a, b) => readOrder(asRecord(a)) - readOrder(asRecord(b)));
-    const merged: ProjectVideoCandidate[] = [];
+    const merged: ProjectMediaCandidate[] = [];
 
     sorted.forEach((rawMaterial) => {
         const material = asRecord(rawMaterial);
@@ -72,24 +101,20 @@ export const extractProjectVideoItems = (materials: unknown): ProjectVideoCandid
 
         const children = Array.isArray(material.items) ? material.items.map(asRecord).filter((child): child is UnknownRecord => child !== null) : [];
 
-        const parentIsVideo =
-            isVideoType(material.type) ||
-            isVideoMime(material.mimeType) ||
-            (material.type === "bulk" && children.some((child) => isVideoType(child.type) || isVideoMime(child.mimeType)));
-
-        if (material.url && parentIsVideo) {
-            const candidate = toCandidate(material);
-            if (candidate) merged.push(candidate);
+        if (children.length > 0) {
+            children.forEach((child) => {
+                const type = resolveMediaType(child, material.mimeType);
+                if (!type) return;
+                const candidate = toCandidate(child, type, material.mimeType);
+                if (candidate) merged.push(candidate);
+            });
+            return;
         }
 
-        children.forEach((child) => {
-            // Photos must never become video candidates, even inside a bulk
-            // group whose parent qualifies as video.
-            if (child.type === "photo") return;
-            if (!parentIsVideo && !isVideoType(child.type) && !isVideoMime(child.mimeType)) return;
-            const candidate = toCandidate(child, parentIsVideo ? material.mimeType : undefined);
-            if (candidate) merged.push(candidate);
-        });
+        const type = resolveMediaType(material);
+        if (!type) return;
+        const candidate = toCandidate(material, type);
+        if (candidate) merged.push(candidate);
     });
 
     const seen = new Set<string>();
@@ -111,6 +136,33 @@ export const getProjectLocalizedTitle = (project: Project): { ar: string; en: st
     if (ar) return { ar, en: en || ar || plain };
     if (en) return { ar: ar || en || plain, en };
     return { ar: plain, en: plain };
+};
+
+export interface ProjectCompanyRef {
+    _id?: string;
+    id?: string;
+    name?: unknown;
+}
+
+/** Maps project-company id -> display name, for projects that store only the id. */
+export const buildCompanyNameMap = (companies: ProjectCompanyRef[]): Map<string, string> => {
+    const map = new Map<string, string>();
+    companies.forEach((company) => {
+        const id = asString(company._id).trim() || asString(company.id).trim();
+        const name = readDisplayName(company.name);
+        if (id && name && !map.has(id)) map.set(id, name);
+    });
+    return map;
+};
+
+export const getProjectCompanyName = (project: Project, companyNames?: ReadonlyMap<string, string>): string => {
+    const company = (project as ProjectSource).company;
+    // Populated references carry the name inline; bare references fall back to
+    // the companies list fetched separately by the picker.
+    const inlineName = readDisplayName(company);
+    if (inlineName && !looksLikeObjectId(inlineName)) return inlineName;
+    const companyId = readEntityId(company);
+    return (companyId && companyNames?.get(companyId)) || "";
 };
 
 export const getProjectCoverUrl = (project: Project): string => {
