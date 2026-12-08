@@ -13,6 +13,7 @@ import SocialLinkIcons from "@/components/SocialLinkIcons";
 import UploadProgressOverlay from "@/components/UploadProgressOverlay";
 import { useUploadProgress } from "@/hooks/useUploadProgress";
 import { uploadDataUrlToR2 } from "@/utils/r2Upload";
+import CastPhotoModal from "./CastPhotoModal";
 
 const getCastPhotoUrl = (photo: any): string => {
     if (!photo) return "";
@@ -140,6 +141,8 @@ type SortableCastRowProps = {
     onRemove: (member: CastMember) => void;
     onKindChange: (member: CastMember, kind: CastKind) => void;
     onSetPrimaryTitle: (member: CastMember, titleIndex: number) => void;
+    onPhotoClick: (member: CastMember) => void;
+    photoLabel: string;
 };
 
 const SortableCastRow = ({
@@ -157,6 +160,8 @@ const SortableCastRow = ({
     onRemove,
     onKindChange,
     onSetPrimaryTitle,
+    onPhotoClick,
+    photoLabel,
 }: SortableCastRowProps) => {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
         id: member._id,
@@ -192,7 +197,12 @@ const SortableCastRow = ({
                 </button>
             </td>
             <td className="py-3 pr-4">
-                <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-light-200 bg-light-100 dark:border-dark-700 dark:bg-dark-700">
+                <button
+                    type="button"
+                    onClick={() => onPhotoClick(member)}
+                    title={photoLabel}
+                    aria-label={`${photoLabel}: ${member.name}`}
+                    className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-light-200 bg-light-100 transition-shadow hover:ring-2 hover:ring-light-400 dark:border-dark-700 dark:bg-dark-700">
                     {photoUrl ? (
                         <img src={photoUrl} alt={member.name} className="h-full w-full object-cover" />
                     ) : (
@@ -200,7 +210,7 @@ const SortableCastRow = ({
                             {initial}
                         </div>
                     )}
-                </div>
+                </button>
             </td>
             <td className="py-3 pr-4 font-medium text-light-900 dark:text-dark-50 whitespace-nowrap">{member.name}</td>
             <td className="py-3 pr-4 text-light-600 dark:text-dark-300 whitespace-nowrap">
@@ -307,6 +317,7 @@ const CastPage = () => {
     const [editPhoto, setEditPhoto] = useState("");
     const [editSocialLinks, setEditSocialLinks] = useState<SocialLink[]>([]);
     const [editKind, setEditKind] = useState<CastKind>("crew");
+    const [photoMember, setPhotoMember] = useState<CastMember | null>(null);
 
     const [error, setError] = useState("");
     const [searchQuery, setSearchQuery] = useState("");
@@ -506,6 +517,18 @@ const CastPage = () => {
         updateCastMutation.mutate(
             { id: member._id, data: { kind } },
             { onError: (e) => setError(getApiErrorMessage(e, "Failed to update member")) },
+        );
+    };
+
+    const savePhoto = (url: string) => {
+        if (!photoMember) return;
+        setError("");
+        updateCastMutation.mutate(
+            { id: photoMember._id, data: { photo: url } },
+            {
+                onSuccess: () => setPhotoMember(null),
+                onError: (e) => setError(getApiErrorMessage(e, "Failed to update member")),
+            },
         );
     };
 
@@ -887,6 +910,8 @@ const CastPage = () => {
                                                 onRemove={remove}
                                                 onKindChange={changeKind}
                                                 onSetPrimaryTitle={setPrimaryTitle}
+                                                onPhotoClick={setPhotoMember}
+                                                photoLabel={tr("cast_change_photo", "Change photo")}
                                             />
                                         ))}
                                     </tbody>
@@ -900,6 +925,17 @@ const CastPage = () => {
                     </p>
                 )}
             </div>
+
+            {photoMember && (
+                <CastPhotoModal
+                    member={photoMember}
+                    currentPhoto={getCastPhotoUrl(photoMember.photo)}
+                    saving={updateCastMutation.isPending}
+                    tr={tr}
+                    onClose={() => setPhotoMember(null)}
+                    onSave={savePhoto}
+                />
+            )}
 
             {/* Edit Member Modal */}
             {editingMember && (
