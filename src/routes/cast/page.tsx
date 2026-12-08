@@ -3,11 +3,11 @@ import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type D
 import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, Edit2, Trash2, Check, X, Loader2, User, Search, GripVertical, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
+import { Plus, Edit2, Trash2, Check, X, Loader2, User, Search, GripVertical, ArrowUp, ArrowDown, ArrowUpDown, Star } from "lucide-react";
 import { useLang } from "@/hooks/useLang";
 import { showConfirm } from "@/utils/swal";
 import { useCast, useCreateCast, useUpdateCast, useDeleteCast, useReorderCast, useCastProjectCounts, castKeys } from "@/hooks/queries";
-import type { CastMember, CastListResponse } from "@/api/requests/castService";
+import type { CastMember, CastListResponse, CastKind } from "@/api/requests/castService";
 import CastSocialLinks, { type SocialLink } from "@/components/CastSocialLinks";
 import SocialLinkIcons from "@/components/SocialLinkIcons";
 import UploadProgressOverlay from "@/components/UploadProgressOverlay";
@@ -45,6 +45,81 @@ const compareByOrder = (a: CastMember, b: CastMember): number => {
 
 type ApiErrorShape = { response?: { data?: { message?: string } } };
 
+// Website team section: crew and talent are listed, former members show as alumni, hidden are left out.
+const CAST_KINDS: CastKind[] = ["crew", "talent", "former", "hidden"];
+const KIND_ACTIVE: Record<CastKind, string> = {
+    crew: "bg-light-900 text-white dark:bg-dark-50 dark:text-dark-900",
+    talent: "bg-light-500 text-white",
+    former: "bg-amber-500 text-white",
+    hidden: "bg-gray-500 text-white",
+};
+export type KindLabels = Record<CastKind, string>;
+
+const KindPicker = ({
+    value,
+    onChange,
+    labels,
+    disabled,
+}: {
+    value: CastKind;
+    onChange: (kind: CastKind) => void;
+    labels: KindLabels;
+    disabled?: boolean;
+}) => (
+    <div
+        role="radiogroup"
+        className="inline-flex gap-0.5 rounded-lg border border-light-200 bg-light-50 p-0.5 dark:border-dark-700 dark:bg-dark-800"
+    >
+        {CAST_KINDS.map((kind) => (
+            <button
+                key={kind}
+                type="button"
+                role="radio"
+                aria-checked={value === kind}
+                disabled={disabled}
+                onClick={() => value !== kind && onChange(kind)}
+                className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                    value === kind
+                        ? KIND_ACTIVE[kind]
+                        : "text-light-600 hover:bg-light-200 dark:text-dark-300 dark:hover:bg-dark-700"
+                }`}
+            >
+                {labels[kind]}
+            </button>
+        ))}
+    </div>
+);
+
+// The first title is the one the website shows; starring another moves it to the front.
+const withPrimaryTitle = (titles: string[], index: number): string[] =>
+    index <= 0 || index >= titles.length ? titles : [titles[index], ...titles.filter((_, i) => i !== index)];
+
+const PrimaryStar = ({
+    isPrimary,
+    onClick,
+    primaryLabel,
+    setPrimaryLabel,
+}: {
+    isPrimary: boolean;
+    onClick: () => void;
+    primaryLabel: string;
+    setPrimaryLabel: string;
+}) => (
+    <button
+        type="button"
+        onClick={(e) => {
+            e.stopPropagation();
+            if (!isPrimary) onClick();
+        }}
+        title={isPrimary ? primaryLabel : setPrimaryLabel}
+        aria-label={isPrimary ? primaryLabel : setPrimaryLabel}
+        aria-pressed={isPrimary}
+        className={`rounded-full p-0.5 ${isPrimary ? "cursor-default text-amber-500" : "text-light-400 hover:text-amber-500 dark:text-dark-500"}`}
+    >
+        <Star size={11} className={isPrimary ? "fill-current" : ""} />
+    </button>
+);
+
 const getApiErrorMessage = (error: unknown, fallback: string): string => {
     const message = (error as ApiErrorShape | null | undefined)?.response?.data?.message;
     return typeof message === "string" && message.trim() ? message : fallback;
@@ -57,8 +132,14 @@ type SortableCastRowProps = {
     titleEditLabel: string;
     disabled: boolean;
     isReordering: boolean;
+    kindLabels: KindLabels;
+    primaryLabel: string;
+    setPrimaryLabel: string;
+    isSaving: boolean;
     onEdit: (member: CastMember, titleIndex?: number) => void;
     onRemove: (member: CastMember) => void;
+    onKindChange: (member: CastMember, kind: CastKind) => void;
+    onSetPrimaryTitle: (member: CastMember, titleIndex: number) => void;
 };
 
 const SortableCastRow = ({
@@ -68,8 +149,14 @@ const SortableCastRow = ({
     titleEditLabel,
     disabled,
     isReordering,
+    kindLabels,
+    primaryLabel,
+    setPrimaryLabel,
+    isSaving,
     onEdit,
     onRemove,
+    onKindChange,
+    onSetPrimaryTitle,
 }: SortableCastRowProps) => {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
         id: member._id,
@@ -120,21 +207,40 @@ const SortableCastRow = ({
                 <div className="flex flex-wrap gap-1">
                     {(member.title || []).length > 0 ? (
                         member.title!.map((title, idx) => (
-                            <button
+                            <span
                                 key={idx}
-                                type="button"
-                                onClick={() => onEdit(member, idx)}
-                                title={titleEditLabel}
-                                aria-label={`${titleEditLabel}: ${title}`}
-                                className="inline-flex items-center rounded-full border border-light-200 bg-light-50 px-2 py-0.5 text-xs font-medium text-light-700 transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 dark:border-dark-600 dark:bg-dark-800 dark:text-dark-200 dark:hover:border-primary-500/50 dark:hover:bg-primary-500/10 dark:hover:text-primary-200"
+                                className="inline-flex items-center gap-0.5 rounded-full border border-light-200 bg-light-50 py-0.5 pe-2 ps-1 text-xs font-medium text-light-700 transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 dark:border-dark-600 dark:bg-dark-800 dark:text-dark-200 dark:hover:border-primary-500/50 dark:hover:bg-primary-500/10 dark:hover:text-primary-200"
                             >
-                                {title}
-                            </button>
+                                {member.title!.length > 1 && (
+                                    <PrimaryStar
+                                        isPrimary={idx === 0}
+                                        onClick={() => onSetPrimaryTitle(member, idx)}
+                                        primaryLabel={primaryLabel}
+                                        setPrimaryLabel={setPrimaryLabel}
+                                    />
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => onEdit(member, idx)}
+                                    title={titleEditLabel}
+                                    aria-label={`${titleEditLabel}: ${title}`}
+                                >
+                                    {title}
+                                </button>
+                            </span>
                         ))
                     ) : (
                         "-"
                     )}
                 </div>
+            </td>
+            <td className="py-3 pr-4 whitespace-nowrap">
+                <KindPicker
+                    value={member.kind || "crew"}
+                    onChange={(kind) => onKindChange(member, kind)}
+                    labels={kindLabels}
+                    disabled={isSaving}
+                />
             </td>
             <td className="py-3 pr-4 whitespace-nowrap">
                 <span
@@ -174,12 +280,22 @@ const CastPage = () => {
         return !value || value === key ? fallback : value;
     };
 
+    const kindLabels: KindLabels = {
+        crew: tr("cast_kind_crew", "Crew"),
+        talent: tr("cast_kind_talent", "Talent"),
+        former: tr("cast_kind_former", "Former"),
+        hidden: tr("cast_kind_hidden", "Hidden"),
+    };
+    const primaryLabel = tr("cast_primary_title", "Shown on the website");
+    const setPrimaryLabel = tr("cast_set_primary_title", "Show this title on the website");
+
     // Add form states
     const [inputName, setInputName] = useState("");
     const [inputTitles, setInputTitles] = useState<string[]>([]);
     const [titleInput, setTitleInput] = useState("");
     const [inputPhoto, setInputPhoto] = useState("");
     const [inputSocialLinks, setInputSocialLinks] = useState<SocialLink[]>([]);
+    const [inputKind, setInputKind] = useState<CastKind>("crew");
 
     // Edit modal states
     const [editingMember, setEditingMember] = useState<CastMember | null>(null);
@@ -190,6 +306,7 @@ const CastPage = () => {
     const [editingTitleValue, setEditingTitleValue] = useState("");
     const [editPhoto, setEditPhoto] = useState("");
     const [editSocialLinks, setEditSocialLinks] = useState<SocialLink[]>([]);
+    const [editKind, setEditKind] = useState<CastKind>("crew");
 
     const [error, setError] = useState("");
     const [searchQuery, setSearchQuery] = useState("");
@@ -281,6 +398,7 @@ const CastPage = () => {
                 photo: inputPhoto || undefined,
                 socialLinks: cleanSocialLinks(inputSocialLinks),
                 order,
+                kind: inputKind,
             },
             {
                 onSuccess: () => {
@@ -289,6 +407,7 @@ const CastPage = () => {
                     setTitleInput("");
                     setInputPhoto("");
                     setInputSocialLinks([]);
+                    setInputKind("crew");
                 },
                 onError: (e: any) => {
                     setError(e?.response?.data?.message || "Failed to create member");
@@ -311,6 +430,7 @@ const CastPage = () => {
         setEditTitleInput("");
         setEditPhoto(getCastPhotoUrl(member.photo));
         setEditSocialLinks((member.socialLinks || []).map((l) => ({ platform: l.platform, url: l.url })));
+        setEditKind(member.kind || "crew");
         if (typeof titleIndex === "number" && (member.title || [])[titleIndex] !== undefined) {
             setEditingTitleIndex(titleIndex);
             setEditingTitleValue((member.title || [])[titleIndex]);
@@ -330,6 +450,7 @@ const CastPage = () => {
         setEditingTitleValue("");
         setEditPhoto("");
         setEditSocialLinks([]);
+        setEditKind("crew");
         setError("");
     };
 
@@ -370,12 +491,30 @@ const CastPage = () => {
                     photo: editPhoto || undefined,
                     socialLinks: cleanSocialLinks(editSocialLinks),
                     order: editingMember.order ?? null,
+                    kind: editKind,
                 },
             });
             closeEditModal();
         } catch (e: any) {
             setError(e?.response?.data?.message || "Failed to update member");
         }
+    };
+
+    // Quick edits straight from the table row.
+    const changeKind = (member: CastMember, kind: CastKind) => {
+        setError("");
+        updateCastMutation.mutate(
+            { id: member._id, data: { kind } },
+            { onError: (e) => setError(getApiErrorMessage(e, "Failed to update member")) },
+        );
+    };
+
+    const setPrimaryTitle = (member: CastMember, index: number) => {
+        setError("");
+        updateCastMutation.mutate(
+            { id: member._id, data: { title: withPrimaryTitle(member.title || [], index) } },
+            { onError: (e) => setError(getApiErrorMessage(e, "Failed to update member")) },
+        );
     };
 
     const handleDragEnd = async ({ active, over }: DragEndEvent) => {
@@ -576,6 +715,14 @@ const CastPage = () => {
                                     key={idx}
                                     className="inline-flex items-center gap-1 rounded-full border border-light-300 bg-light-100 px-2.5 py-0.5 text-xs font-medium text-light-700 dark:border-dark-600 dark:bg-dark-700 dark:text-dark-200"
                                 >
+                                    {inputTitles.length > 1 && (
+                                        <PrimaryStar
+                                            isPrimary={idx === 0}
+                                            onClick={() => setInputTitles((list) => withPrimaryTitle(list, idx))}
+                                            primaryLabel={primaryLabel}
+                                            setPrimaryLabel={setPrimaryLabel}
+                                        />
+                                    )}
                                     {title}
                                     <button
                                         type="button"
@@ -631,6 +778,13 @@ const CastPage = () => {
                             disabled={isSaving}
                             className="input w-full disabled:opacity-50"
                         />
+                    </div>
+
+                    <div>
+                        <label className="mb-1.5 block text-sm font-medium text-light-700 dark:text-dark-300">
+                            {tr("cast_kind", "On website")}
+                        </label>
+                        <KindPicker value={inputKind} onChange={setInputKind} labels={kindLabels} disabled={isSaving} />
                     </div>
 
                     <div className="lg:col-span-2">
@@ -690,6 +844,7 @@ const CastPage = () => {
                                         <th className="pb-3 font-medium text-light-600 dark:text-dark-400">{tr("photo", "Photo")}</th>
                                         <th className="pb-3 font-medium text-light-600 dark:text-dark-400">{tr("cast_name", "Name")}</th>
                                         <th className="pb-3 font-medium text-light-600 dark:text-dark-400">{tr("cast_title_role", "Title/Role")}</th>
+                                        <th className="pb-3 font-medium text-light-600 dark:text-dark-400">{tr("cast_kind", "On website")}</th>
                                         <th className="pb-3 font-medium text-light-600 dark:text-dark-400">
                                             <button
                                                 type="button"
@@ -724,8 +879,14 @@ const CastPage = () => {
                                                 titleEditLabel={tr("edit_title_click", "Click to edit")}
                                                 disabled={!canReorder}
                                                 isReordering={isReordering}
+                                                kindLabels={kindLabels}
+                                                primaryLabel={primaryLabel}
+                                                setPrimaryLabel={setPrimaryLabel}
+                                                isSaving={isSaving}
                                                 onEdit={openEditModal}
                                                 onRemove={remove}
+                                                onKindChange={changeKind}
+                                                onSetPrimaryTitle={setPrimaryTitle}
                                             />
                                         ))}
                                     </tbody>
@@ -833,6 +994,14 @@ const CastPage = () => {
                                                     key={idx}
                                                     className="inline-flex items-center gap-1 rounded-full border border-light-300 bg-light-100 px-2.5 py-0.5 text-xs font-medium text-light-700 dark:border-dark-600 dark:bg-dark-700 dark:text-dark-200"
                                                 >
+                                                    {editTitles.length > 1 && (
+                                                        <PrimaryStar
+                                                            isPrimary={idx === 0}
+                                                            onClick={() => setEditTitles((list) => withPrimaryTitle(list, idx))}
+                                                            primaryLabel={primaryLabel}
+                                                            setPrimaryLabel={setPrimaryLabel}
+                                                        />
+                                                    )}
                                                     <button
                                                         type="button"
                                                         onClick={() => startEditTitle(idx)}
@@ -897,6 +1066,13 @@ const CastPage = () => {
                                 />
                             </div>
 
+                            <div>
+                                <label className="mb-2 block text-sm font-medium text-light-700 dark:text-dark-300">
+                                    {tr("cast_kind", "On website")}
+                                </label>
+                                <KindPicker value={editKind} onChange={setEditKind} labels={kindLabels} />
+                            </div>
+
                             <CastSocialLinks value={editSocialLinks} onChange={setEditSocialLinks} />
                         </div>
 
@@ -911,7 +1087,7 @@ const CastPage = () => {
                             <button
                                 onClick={saveEdit}
                                 disabled={isSaving}
-                                className="rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-600 disabled:opacity-50"
+                                className="rounded-lg bg-light-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-light-600 disabled:opacity-50"
                             >
                                 {isSaving ? (
                                     <div className="flex items-center gap-2">

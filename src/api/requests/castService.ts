@@ -1,5 +1,8 @@
 import axiosInstance from "../axios";
 
+// Where the person shows on the website's team section.
+export type CastKind = "crew" | "talent" | "former" | "hidden";
+
 export interface CastMember {
     _id: string;
     name: string;
@@ -7,6 +10,7 @@ export interface CastMember {
     photo?: any; // string or object (e.g. uploaded file payload)
     socialLinks?: { platform: string; url: string; _id?: string }[];
     order?: number;
+    kind?: CastKind;
     createdAt?: string;
     updatedAt?: string;
 }
@@ -27,6 +31,7 @@ export interface CastCreateInput {
     photo?: string;
     socialLinks?: { platform: string; url: string }[];
     order?: number | null;
+    kind?: CastKind;
 }
 
 export type CastUpdateInput = Partial<CastCreateInput>;
