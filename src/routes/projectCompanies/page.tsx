@@ -3,7 +3,7 @@ import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type D
 import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, Edit2, Trash2, Check, X, Loader2, Building2, GripVertical } from "lucide-react";
+import { Plus, Edit2, Trash2, Check, X, Loader2, Building2, GripVertical, UserRound } from "lucide-react";
 import { useLang } from "@/hooks/useLang";
 import { showConfirm } from "@/utils/swal";
 import {
@@ -62,6 +62,39 @@ const readFileAsDataUrl = (file: File): Promise<string> =>
         reader.readAsDataURL(file);
     });
 
+type CompanyKind = "brand" | "person";
+
+const KindToggle = ({
+    value,
+    onChange,
+    labels,
+    disabled,
+}: {
+    value: CompanyKind;
+    onChange: (kind: CompanyKind) => void;
+    labels: { brand: string; person: string };
+    disabled?: boolean;
+}) => (
+    <div className="inline-flex rounded-xl border border-light-200 bg-light-100 p-1 dark:border-dark-700 dark:bg-dark-700">
+        {(["brand", "person"] as const).map((kind) => (
+            <button
+                key={kind}
+                type="button"
+                disabled={disabled}
+                onClick={() => onChange(kind)}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 ${
+                    value === kind
+                        ? "bg-white text-light-900 shadow-sm dark:bg-dark-800 dark:text-dark-50"
+                        : "text-light-500 hover:text-light-800 dark:text-dark-400 dark:hover:text-dark-100"
+                }`}
+            >
+                {kind === "brand" ? <Building2 size={14} /> : <UserRound size={14} />}
+                {labels[kind]}
+            </button>
+        ))}
+    </div>
+);
+
 type SortableCompanyRowProps = {
     company: ProjectCompany;
     reorderLabel: string;
@@ -69,6 +102,7 @@ type SortableCompanyRowProps = {
     isReordering: boolean;
     onEdit: (company: ProjectCompany) => void;
     onRemove: (company: ProjectCompany) => void;
+    personLabel: string;
 };
 
 const SortableCompanyRow = ({
@@ -78,7 +112,9 @@ const SortableCompanyRow = ({
     isReordering,
     onEdit,
     onRemove,
+    personLabel,
 }: SortableCompanyRowProps) => {
+    const isPerson = company.kind === "person";
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
         id: company._id,
         disabled,
@@ -112,15 +148,28 @@ const SortableCompanyRow = ({
                 >
                     {isReordering ? <Loader2 size={14} className="animate-spin" /> : <GripVertical size={14} />}
                 </button>
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-light-200 bg-light-100 dark:border-dark-700 dark:bg-dark-700">
+                <div
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden border border-light-200 bg-light-100 dark:border-dark-700 dark:bg-dark-700 ${
+                        isPerson ? "rounded-full" : "rounded-xl"
+                    }`}
+                >
                     {logoUrl ? (
                         <img src={logoUrl} alt={nameEn} className="h-full w-full object-cover" />
+                    ) : isPerson ? (
+                        <UserRound size={18} className="text-light-500 dark:text-dark-400" />
                     ) : (
                         <Building2 size={18} className="text-light-500 dark:text-dark-400" />
                     )}
                 </div>
                 <div className="flex min-w-0 flex-col gap-1">
-                    <span className="flex items-center gap-2 text-sm font-semibold break-words">{nameEn}</span>
+                    <span className="flex items-center gap-2 text-sm font-semibold break-words">
+                        {nameEn}
+                        {isPerson && (
+                            <span className="rounded-full bg-light-100 px-2 py-0.5 text-[11px] font-medium text-light-600 dark:bg-dark-700 dark:text-dark-300">
+                                {personLabel}
+                            </span>
+                        )}
+                    </span>
                     {nameAr && (
                         <span dir="rtl" className="text-sm break-words text-light-600 dark:text-dark-300">
                             {nameAr}
@@ -152,12 +201,21 @@ const ProjectCompaniesPage = () => {
         const value = t(key);
         return !value || value === key ? fallback : value;
     };
+    const kindLabels = {
+        brand: tr("company_kind_brand", "Brand"),
+        person: tr("company_kind_person", "Person"),
+    };
+    const kindHint = tr(
+        "company_kind_hint",
+        "Person: doctors, presenters... show on the website with their photo, name and field.",
+    );
 
     // Add form states
     const [inputNameEn, setInputNameEn] = useState("");
     const [inputNameAr, setInputNameAr] = useState("");
     const [inputField, setInputField] = useState("");
     const [inputLogo, setInputLogo] = useState("");
+    const [inputKind, setInputKind] = useState<CompanyKind>("brand");
 
     // Edit modal states
     const [editingCompany, setEditingCompany] = useState<ProjectCompany | null>(null);
@@ -165,6 +223,7 @@ const ProjectCompaniesPage = () => {
     const [editNameAr, setEditNameAr] = useState("");
     const [editField, setEditField] = useState("");
     const [editLogo, setEditLogo] = useState("");
+    const [editKind, setEditKind] = useState<CompanyKind>("brand");
 
     const [error, setError] = useState("");
 
@@ -237,6 +296,7 @@ const ProjectCompaniesPage = () => {
                 name: { en: nameEn, ar: nameAr },
                 field: (inputField || "").trim() || undefined,
                 logo: inputLogo || undefined,
+                kind: inputKind,
                 order: nextOrder,
             },
             {
@@ -245,6 +305,7 @@ const ProjectCompaniesPage = () => {
                     setInputNameAr("");
                     setInputField("");
                     setInputLogo("");
+                    setInputKind("brand");
                 },
                 onError: (e: any) => {
                     setError(e?.response?.data?.message || "Failed to create company");
@@ -266,6 +327,7 @@ const ProjectCompaniesPage = () => {
         setEditNameAr(getCompanyNameAr(company));
         setEditField(company.field || "");
         setEditLogo(getCompanyLogoUrl(company.logo));
+        setEditKind(company.kind === "person" ? "person" : "brand");
         setError("");
     };
 
@@ -275,6 +337,7 @@ const ProjectCompaniesPage = () => {
         setEditNameAr("");
         setEditField("");
         setEditLogo("");
+        setEditKind("brand");
         setError("");
     };
 
@@ -307,6 +370,7 @@ const ProjectCompaniesPage = () => {
                     name: { en: nameEn, ar: nameAr },
                     field: (editField || "").trim() || undefined,
                     logo: editLogo || undefined,
+                    kind: editKind,
                     order: editingCompany.order ?? null,
                 },
             });
@@ -444,18 +508,26 @@ const ProjectCompaniesPage = () => {
 
                     <div>
                         <label className="mb-1.5 block text-sm font-medium text-light-700 dark:text-dark-300">
-                            {tr("project_company_logo", "Logo")}
+                            {tr("company_kind", "Type")}
+                        </label>
+                        <KindToggle value={inputKind} onChange={setInputKind} labels={kindLabels} disabled={isSaving} />
+                        <p className="mt-1.5 text-xs text-light-500 dark:text-dark-400">{kindHint}</p>
+                    </div>
+
+                    <div>
+                        <label className="mb-1.5 block text-sm font-medium text-light-700 dark:text-dark-300">
+                            {inputKind === "person" ? tr("project_company_photo", "Photo") : tr("project_company_logo", "Logo")}
                         </label>
                         <div className="mb-2 flex items-center gap-3">
                             {inputLogo ? (
                                 <img
                                     src={inputLogo}
                                     alt={tr("project_company_logo", "Logo")}
-                                    className="h-12 w-12 rounded-xl border border-light-200 object-cover dark:border-dark-700"
+                                    className={`h-12 w-12 border border-light-200 object-cover dark:border-dark-700 ${inputKind === "person" ? "rounded-full" : "rounded-xl"}`}
                                 />
                             ) : (
-                                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-light-100 text-light-500 dark:bg-dark-700 dark:text-dark-400">
-                                    <Building2 size={20} />
+                                <div className={`flex h-12 w-12 items-center justify-center bg-light-100 text-light-500 dark:bg-dark-700 dark:text-dark-400 ${inputKind === "person" ? "rounded-full" : "rounded-xl"}`}>
+                                    {inputKind === "person" ? <UserRound size={20} /> : <Building2 size={20} />}
                                 </div>
                             )}
                             {inputLogo && (
@@ -524,6 +596,7 @@ const ProjectCompaniesPage = () => {
                                         isReordering={isReordering}
                                         onEdit={openEditModal}
                                         onRemove={remove}
+                                        personLabel={kindLabels.person}
                                     />
                                 ))}
                             </div>
@@ -615,18 +688,26 @@ const ProjectCompaniesPage = () => {
 
                             <div>
                                 <label className="mb-2 block text-sm font-medium text-light-700 dark:text-dark-300">
-                                    {tr("project_company_logo", "Logo")}
+                                    {tr("company_kind", "Type")}
+                                </label>
+                                <KindToggle value={editKind} onChange={setEditKind} labels={kindLabels} />
+                                <p className="mt-1.5 text-xs text-light-500 dark:text-dark-400">{kindHint}</p>
+                            </div>
+
+                            <div>
+                                <label className="mb-2 block text-sm font-medium text-light-700 dark:text-dark-300">
+                                    {editKind === "person" ? tr("project_company_photo", "Photo") : tr("project_company_logo", "Logo")}
                                 </label>
                                 <div className="mb-2 flex items-center gap-3">
                                     {editLogo ? (
                                         <img
                                             src={editLogo}
                                             alt={tr("project_company_logo", "Logo")}
-                                            className="h-14 w-14 rounded-xl border border-light-200 object-cover dark:border-dark-700"
+                                            className={`h-14 w-14 border border-light-200 object-cover dark:border-dark-700 ${editKind === "person" ? "rounded-full" : "rounded-xl"}`}
                                         />
                                     ) : (
-                                        <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-light-100 text-light-500 dark:bg-dark-700 dark:text-dark-400">
-                                            <Building2 size={22} />
+                                        <div className={`flex h-14 w-14 items-center justify-center bg-light-100 text-light-500 dark:bg-dark-700 dark:text-dark-400 ${editKind === "person" ? "rounded-full" : "rounded-xl"}`}>
+                                            {editKind === "person" ? <UserRound size={22} /> : <Building2 size={22} />}
                                         </div>
                                     )}
                                     {editLogo && (
