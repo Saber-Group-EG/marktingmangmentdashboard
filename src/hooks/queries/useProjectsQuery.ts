@@ -20,6 +20,8 @@ export const projectsKeys = {
     all: ["projects"] as const,
     lists: () => [...projectsKeys.all, "list"] as const,
     list: (params?: Record<string, any>) => [...projectsKeys.lists(), params] as const,
+    // Separate key: the paginated hook caches an object, the plain hook an array.
+    paginated: (params?: Record<string, any>) => [...projectsKeys.lists(), "paginated", params] as const,
     details: () => [...projectsKeys.all, "detail"] as const,
     detail: (id: string) => [...projectsKeys.details(), id] as const,
     categories: () => [...projectsKeys.all, "categories"] as const,
@@ -40,7 +42,7 @@ export const useProjects = (params?: Record<string, any>, opts?: { enabled?: boo
 
 export const useProjectsPaginated = (params?: Record<string, any>, opts?: { enabled?: boolean }) => {
     return useQuery<ProjectListResponse>({
-        queryKey: projectsKeys.list(params),
+        queryKey: projectsKeys.paginated(params),
         queryFn: () => getProjectsPaginated(params),
         staleTime: 5 * 60 * 1000,
         refetchOnMount: true,

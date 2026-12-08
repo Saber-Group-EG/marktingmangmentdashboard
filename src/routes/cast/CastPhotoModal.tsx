@@ -291,7 +291,7 @@ const CastPhotoModal = ({ member, currentPhoto, saving, tr, onClose, onSave }: C
     // Projects this person appears in come first, then the rest; only projects with photos.
     const list = useMemo(() => {
         const q = search.trim().toLowerCase();
-        return projects
+        return (Array.isArray(projects) ? projects : [])
             .map((p) => ({ project: p, photos: projectPhotos(p), featured: castIds(p).includes(member._id) }))
             .filter((p) => p.photos.length > 0 && (!q || (p.project.name || "").toLowerCase().includes(q)))
             .sort((a, b) => Number(b.featured) - Number(a.featured));
