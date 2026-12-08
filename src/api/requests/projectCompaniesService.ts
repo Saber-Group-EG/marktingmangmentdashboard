@@ -5,6 +5,7 @@ export interface ProjectCompany {
     name: { en: string; ar: string } | string;
     logo?: string;
     field?: string;
+    fieldAr?: string;
     // "person" (doctor, presenter...) shows on the website as a photo with name and field
     kind?: "brand" | "person";
     order?: number;
@@ -16,6 +17,7 @@ export interface ProjectCompanyInput {
     name: { en: string; ar: string };
     logo?: string;
     field?: string;
+    fieldAr?: string;
     kind?: "brand" | "person";
     order?: number | null;
 }

@@ -16,6 +16,7 @@ import {
 } from "@/hooks/queries";
 import type { ProjectCompany } from "@/api/requests/projectCompaniesService";
 import UploadProgressOverlay from "@/components/UploadProgressOverlay";
+import AdjustPhoto from "@/components/AdjustPhoto";
 import { useUploadProgress } from "@/hooks/useUploadProgress";
 import { uploadDataUrlToR2 } from "@/utils/r2Upload";
 
@@ -214,6 +215,7 @@ const ProjectCompaniesPage = () => {
     const [inputNameEn, setInputNameEn] = useState("");
     const [inputNameAr, setInputNameAr] = useState("");
     const [inputField, setInputField] = useState("");
+    const [inputFieldAr, setInputFieldAr] = useState("");
     const [inputLogo, setInputLogo] = useState("");
     const [inputKind, setInputKind] = useState<CompanyKind>("brand");
 
@@ -222,6 +224,10 @@ const ProjectCompaniesPage = () => {
     const [editNameEn, setEditNameEn] = useState("");
     const [editNameAr, setEditNameAr] = useState("");
     const [editField, setEditField] = useState("");
+    const [editFieldAr, setEditFieldAr] = useState("");
+    // Crop step for a person's photo (new upload or adjusting the current one)
+    const [cropping, setCropping] = useState<{ src: string; target: "input" | "edit" } | null>(null);
+    const [cropBusy, setCropBusy] = useState(false);
     const [editLogo, setEditLogo] = useState("");
     const [editKind, setEditKind] = useState<CompanyKind>("brand");
 
@@ -254,9 +260,24 @@ const ProjectCompaniesPage = () => {
     const canReorder = !isSaving;
     const logoUpload = useUploadProgress();
 
-    const handleLogoSelect = async (e: ChangeEvent<HTMLInputElement>, setLogo: (url: string) => void) => {
+    const handleLogoSelect = async (
+        e: ChangeEvent<HTMLInputElement>,
+        setLogo: (url: string) => void,
+        cropTarget?: "input" | "edit",
+    ) => {
         const file = e.target.files?.[0];
         if (!file) return;
+        // A person's photo goes through the crop step first, like the team photos.
+        if (cropTarget) {
+            try {
+                setCropping({ src: await readFileAsDataUrl(file), target: cropTarget });
+            } catch {
+                setError(tr("logo_upload_failed", "Failed to upload logo"));
+            } finally {
+                e.target.value = "";
+            }
+            return;
+        }
         try {
             await logoUpload.run({
                 title: tr("uploading_logo", "Uploading logo..."),
@@ -274,6 +295,20 @@ const ProjectCompaniesPage = () => {
             setError(e?.message || tr("logo_upload_failed", "Failed to upload logo"));
         } finally {
             e.target.value = "";
+        }
+    };
+
+    const saveCrop = async (dataUrl: string) => {
+        if (!cropping) return;
+        setCropBusy(true);
+        try {
+            const uploaded = await uploadDataUrlToR2(dataUrl, { fileName: `person-${Date.now()}.jpg`, resourceType: "image" });
+            (cropping.target === "input" ? setInputLogo : setEditLogo)(uploaded.url);
+            setCropping(null);
+        } catch (e: any) {
+            setError(e?.message || tr("logo_upload_failed", "Failed to upload logo"));
+        } finally {
+            setCropBusy(false);
         }
     };
 
@@ -295,6 +330,7 @@ const ProjectCompaniesPage = () => {
             {
                 name: { en: nameEn, ar: nameAr },
                 field: (inputField || "").trim() || undefined,
+                fieldAr: (inputFieldAr || "").trim() || undefined,
                 logo: inputLogo || undefined,
                 kind: inputKind,
                 order: nextOrder,
@@ -304,6 +340,7 @@ const ProjectCompaniesPage = () => {
                     setInputNameEn("");
                     setInputNameAr("");
                     setInputField("");
+                    setInputFieldAr("");
                     setInputLogo("");
                     setInputKind("brand");
                 },
@@ -326,6 +363,7 @@ const ProjectCompaniesPage = () => {
         setEditNameEn(getCompanyNameEn(company));
         setEditNameAr(getCompanyNameAr(company));
         setEditField(company.field || "");
+        setEditFieldAr(company.fieldAr || "");
         setEditLogo(getCompanyLogoUrl(company.logo));
         setEditKind(company.kind === "person" ? "person" : "brand");
         setError("");
@@ -336,6 +374,7 @@ const ProjectCompaniesPage = () => {
         setEditNameEn("");
         setEditNameAr("");
         setEditField("");
+        setEditFieldAr("");
         setEditLogo("");
         setEditKind("brand");
         setError("");
@@ -369,6 +408,7 @@ const ProjectCompaniesPage = () => {
                 data: {
                     name: { en: nameEn, ar: nameAr },
                     field: (editField || "").trim() || undefined,
+                    fieldAr: (editFieldAr || "").trim(),
                     logo: editLogo || undefined,
                     kind: editKind,
                     order: editingCompany.order ?? null,
@@ -508,6 +548,21 @@ const ProjectCompaniesPage = () => {
 
                     <div>
                         <label className="mb-1.5 block text-sm font-medium text-light-700 dark:text-dark-300">
+                            {tr("project_company_field_ar", "Field (Arabic)")}
+                        </label>
+                        <input
+                            value={inputFieldAr}
+                            onChange={(e) => setInputFieldAr(e.target.value)}
+                            onKeyDown={handleCreateKeyDown}
+                            placeholder={tr("project_company_field_ar", "Field (Arabic)")}
+                            disabled={isSaving}
+                            className="input w-full disabled:opacity-50"
+                            dir="rtl"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="mb-1.5 block text-sm font-medium text-light-700 dark:text-dark-300">
                             {tr("company_kind", "Type")}
                         </label>
                         <KindToggle value={inputKind} onChange={setInputKind} labels={kindLabels} disabled={isSaving} />
@@ -530,6 +585,15 @@ const ProjectCompaniesPage = () => {
                                     {inputKind === "person" ? <UserRound size={20} /> : <Building2 size={20} />}
                                 </div>
                             )}
+                            {inputLogo && inputKind === "person" && (
+                                <button
+                                    type="button"
+                                    onClick={() => setCropping({ src: inputLogo, target: "input" })}
+                                    className="btn-ghost text-xs"
+                                >
+                                    {tr("adjust_crop", "Adjust crop")}
+                                </button>
+                            )}
                             {inputLogo && (
                                 <button
                                     type="button"
@@ -543,7 +607,7 @@ const ProjectCompaniesPage = () => {
                         <input
                             type="file"
                             accept="image/*"
-                            onChange={(e) => handleLogoSelect(e, setInputLogo)}
+                            onChange={(e) => handleLogoSelect(e, setInputLogo, inputKind === "person" ? "input" : undefined)}
                             disabled={isSaving}
                             className="input w-full disabled:opacity-50"
                         />
@@ -684,6 +748,20 @@ const ProjectCompaniesPage = () => {
                                         placeholder={tr("project_company_field", "Field")}
                                     />
                                 </div>
+
+                                <div>
+                                    <label className="mb-2 block text-sm font-medium text-light-700 dark:text-dark-300">
+                                        {tr("project_company_field_ar", "Field (Arabic)")}
+                                    </label>
+                                    <input
+                                        value={editFieldAr}
+                                        onChange={(e) => setEditFieldAr(e.target.value)}
+                                        onKeyDown={handleEditKeyDown}
+                                        className="w-full rounded-lg border border-light-300 px-4 py-2 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700 dark:text-light-100"
+                                        placeholder={tr("project_company_field_ar", "Field (Arabic)")}
+                                        dir="rtl"
+                                    />
+                                </div>
                             </div>
 
                             <div>
@@ -710,6 +788,15 @@ const ProjectCompaniesPage = () => {
                                             {editKind === "person" ? <UserRound size={22} /> : <Building2 size={22} />}
                                         </div>
                                     )}
+                                    {editLogo && editKind === "person" && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setCropping({ src: editLogo, target: "edit" })}
+                                            className="btn-ghost text-xs"
+                                        >
+                                            {tr("adjust_crop", "Adjust crop")}
+                                        </button>
+                                    )}
                                     {editLogo && (
                                         <button
                                             type="button"
@@ -723,7 +810,7 @@ const ProjectCompaniesPage = () => {
                                 <input
                                     type="file"
                                     accept="image/*"
-                                    onChange={(e) => handleLogoSelect(e, setEditLogo)}
+                                    onChange={(e) => handleLogoSelect(e, setEditLogo, editKind === "person" ? "edit" : undefined)}
                                     className="input w-full"
                                 />
                             </div>
@@ -755,6 +842,54 @@ const ProjectCompaniesPage = () => {
                                 )}
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Crop a person's photo, with a preview of how the website shows it */}
+            {cropping && (
+                <div
+                    className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget && !cropBusy) setCropping(null);
+                    }}
+                >
+                    <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl dark:bg-dark-800">
+                        <h3 className="mb-4 text-lg font-semibold text-light-900 dark:text-dark-50">
+                            {tr("crop_person_photo", "Crop photo")}
+                        </h3>
+                        <AdjustPhoto
+                            src={cropping.src}
+                            tr={tr}
+                            busy={cropBusy}
+                            onBack={() => setCropping(null)}
+                            onConfirm={saveCrop}
+                            preview={(circle) => {
+                                const isInput = cropping.target === "input";
+                                const name = (isInput ? inputNameEn : editNameEn) || tr("project_company_name_en", "Name");
+                                const field = isInput ? inputField : editField;
+                                return (
+                                    <div className="flex w-[260px] flex-col gap-4 rounded-2xl border border-light-200 bg-[#fafafa] p-5 text-neutral-800">
+                                        <p className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                                            {tr("cast_photo_preview", "On the website")}
+                                        </p>
+                                        <div className="flex items-center gap-3">
+                                            {circle(56, true)}
+                                            <div className="min-w-0">
+                                                <p className="truncate text-sm font-bold capitalize text-neutral-700">{name}</p>
+                                                {field && <p className="truncate text-xs capitalize text-neutral-500">{field}</p>}
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-col items-center gap-2 rounded-xl bg-[#05060a] p-4">
+                                            {circle(120)}
+                                            <p className="text-xs text-neutral-400">
+                                                {tr("cast_photo_preview_tap", "Opens in colour when tapped")}
+                                            </p>
+                                        </div>
+                                    </div>
+                                );
+                            }}
+                        />
                     </div>
                 </div>
             )}
