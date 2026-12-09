@@ -18,6 +18,8 @@ export interface DraftVideoItem {
     /** Object URL used to preview a local file. */
     previewUrl?: string;
     source: "project" | "upload";
+    /** Project this item came from (only for source === "project") */
+    projectId?: string;
 }
 
 export interface ResolvedUpload {
@@ -47,6 +49,8 @@ export const createProjectDraftItem = (candidate: ProjectMediaCandidate): DraftV
     if (candidate.size !== undefined) item.size = candidate.size;
     if (candidate.originalName) item.originalName = candidate.originalName;
     if (candidate.thumbnail) item.thumbnail = candidate.thumbnail;
+    if (candidate.projectId) item.projectId = candidate.projectId;
+    if (candidate.projectName) item.projectName = candidate.projectName;
     return item;
 };
 
@@ -91,6 +95,7 @@ export const buildStoryMaterials = (items: DraftVideoItem[], resolved: Map<strin
             if (item.size !== undefined) material.size = item.size;
             if (item.originalName) material.originalName = item.originalName;
             if (thumbnail) material.thumbnail = thumbnail;
+            if (item.projectId) material.projectId = item.projectId;
             return material;
         })
         .filter((material): material is StoryMaterial => material !== null)

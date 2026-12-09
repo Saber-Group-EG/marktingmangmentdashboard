@@ -12,6 +12,8 @@ export interface StoryMaterial {
     thumbnail?: string;
     caption?: StoryLocalizedText;
     order?: number;
+    /** Project this item came from (for multi-project story groups) */
+    projectId?: string;
 }
 
 export interface StoryGroupCover {

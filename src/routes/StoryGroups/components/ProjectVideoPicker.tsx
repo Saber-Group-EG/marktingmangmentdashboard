@@ -21,10 +21,11 @@ const tr = (t: (key: string) => string, key: string, fallback: string): string =
 const ProjectVideoPicker = ({ projectId, selectedUrls, onToggle, disabled = false }: ProjectVideoPickerProps) => {
     const { t, lang } = useLang();
     const { data: project, isLoading, isError } = useProject(projectId);
-    const media = useMemo(() => extractProjectMediaItems(project?.material), [project?.material]);
+    const projectTitle = project ? getProjectLocalizedTitle(project) : { ar: "", en: "" };
+    const media = useMemo(() => extractProjectMediaItems(project?.material, projectId, projectTitle), [project?.material, projectId, projectTitle]);
     const selected = useMemo(() => new Set(selectedUrls), [selectedUrls]);
 
-    const title = project ? getProjectLocalizedTitle(project) : { ar: "", en: "" };
+    const title = projectTitle;
     const projectLabel = ((lang === "ar" ? title.ar : title.en) || title.en || title.ar).trim();
     const selectedCount = media.filter((item) => selected.has(item.url)).length;
 

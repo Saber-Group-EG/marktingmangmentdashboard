@@ -2299,6 +2299,12 @@ ar.story_group_unsupported_items_warning = "{count} عناصر لديها روا
 en.story_group_cover_unsupported_warning = "The current cover image can't be updated until you replace or remove it.";
 ar.story_group_cover_unsupported_warning = "لا يمكن تحديث صورة الغلاف الحالية حتى تستبدلها أو تزيلها.";
 
+// Story Group multi-project overwrite
+en.story_group_overwrite_data = "Overwrite data";
+ar.story_group_overwrite_data = "استبدال البيانات";
+en.story_group_overwrite_note = "These fields are auto-generated from the selected projects. If you change them, the changes will apply to all projects in this story group.";
+ar.story_group_overwrite_note = "هذه الحقول يتم توليدها تلقائياً من المشاريع المحددة. إذا قمت بتغييرها، سيتم تطبيق التغييرات على جميع المشاريع داخل هذه المجموعة.";
+
 // Project cover crop + material downloads
 en.enable_crop = "Enable Crop";
 ar.enable_crop = "تفعيل القص";

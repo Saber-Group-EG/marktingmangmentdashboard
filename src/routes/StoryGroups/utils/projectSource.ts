@@ -18,6 +18,8 @@ export interface ProjectMediaCandidate {
     size?: number;
     originalName?: string;
     thumbnail?: string;
+    projectId?: string;
+    projectName?: { ar: string; en: string };
 }
 
 type UnknownRecord = Record<string, unknown>;
@@ -69,7 +71,7 @@ const resolveMediaType = (record: UnknownRecord, inheritedMime?: unknown): Proje
     return null;
 };
 
-const toCandidate = (record: UnknownRecord, type: ProjectMediaType, inheritedMime?: unknown): ProjectMediaCandidate | null => {
+const toCandidate = (record: UnknownRecord, type: ProjectMediaType, inheritedMime?: unknown, projectId?: string, projectName?: { ar: string; en: string }): ProjectMediaCandidate | null => {
     const url = asString(record.url).trim();
     if (!url) return null;
 
@@ -81,6 +83,8 @@ const toCandidate = (record: UnknownRecord, type: ProjectMediaType, inheritedMim
     if (originalName) candidate.originalName = originalName;
     const thumbnail = readThumbnail(record);
     if (thumbnail) candidate.thumbnail = thumbnail;
+    if (projectId) candidate.projectId = projectId;
+    if (projectName) candidate.projectName = projectName;
     return candidate;
 };
 
@@ -89,7 +93,7 @@ const toCandidate = (record: UnknownRecord, type: ProjectMediaType, inheritedMim
  * entries: top level typed entries plus every entry nested inside an `items[]`
  * group — the same shape PreviewProject uses to render a project's media.
  */
-export const extractProjectMediaItems = (materials: unknown): ProjectMediaCandidate[] => {
+export const extractProjectMediaItems = (materials: unknown, projectId?: string, projectName?: { ar: string; en: string }): ProjectMediaCandidate[] => {
     if (!Array.isArray(materials)) return [];
 
     const sorted = [...materials].sort((a, b) => readOrder(asRecord(a)) - readOrder(asRecord(b)));
@@ -105,7 +109,7 @@ export const extractProjectMediaItems = (materials: unknown): ProjectMediaCandid
             children.forEach((child) => {
                 const type = resolveMediaType(child, material.mimeType);
                 if (!type) return;
-                const candidate = toCandidate(child, type, material.mimeType);
+                const candidate = toCandidate(child, type, material.mimeType, projectId, projectName);
                 if (candidate) merged.push(candidate);
             });
             return;
@@ -113,7 +117,7 @@ export const extractProjectMediaItems = (materials: unknown): ProjectMediaCandid
 
         const type = resolveMediaType(material);
         if (!type) return;
-        const candidate = toCandidate(material, type);
+        const candidate = toCandidate(material, type, undefined, projectId, projectName);
         if (candidate) merged.push(candidate);
     });
 

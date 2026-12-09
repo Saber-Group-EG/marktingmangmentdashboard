@@ -93,6 +93,7 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
             ),
     );
     const [selectedProjects, setSelectedProjects] = useState<Project[]>([]);
+    const [showDetails, setShowDetails] = useState(true);
     const [preparing, setPreparing] = useState(false);
     const [error, setError] = useState("");
 
@@ -482,112 +483,244 @@ const StoryGroupForm = ({ initial, submitLabel, submitting = false, onSubmit, on
                     )}
                 </section>
 
-                <section className="border-light-200/70 dark:border-dark-700/70 dark:bg-dark-900/65 rounded-2xl border bg-white/90 p-4 shadow-sm sm:p-5">
-                    <h2 className="text-light-900 dark:text-dark-50 mb-4 text-sm font-semibold">
-                        {tr(t, "story_group_details", "Story group details")}
-                    </h2>
+                {selectedProjects.length <= 1 ? (
+                    <>
+                        <section className="border-light-200/70 dark:border-dark-700/70 dark:bg-dark-900/65 rounded-2xl border bg-white/90 p-4 shadow-sm sm:p-5">
+                            <h2 className="text-light-900 dark:text-dark-50 mb-4 text-sm font-semibold">
+                                {tr(t, "story_group_details", "Story group details")}
+                            </h2>
 
-                    <div className="grid gap-4 md:grid-cols-2">
-                        <div>
-                            <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
-                                {tr(t, "story_group_title_en", "Title (English)")} <span className="text-danger-500">*</span>
-                            </label>
-                            <input
-                                value={titleEn}
-                                onChange={(event) => setTitleEn(event.target.value)}
-                                disabled={disabled}
-                                placeholder={tr(t, "story_group_title_en", "Title (English)")}
-                                className="input w-full disabled:opacity-50"
-                            />
-                        </div>
-                        <div>
-                            <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
-                                {tr(t, "story_group_title_ar", "Title (Arabic)")} <span className="text-danger-500">*</span>
-                            </label>
-                            <input
-                                value={titleAr}
-                                onChange={(event) => setTitleAr(event.target.value)}
-                                disabled={disabled}
-                                dir="rtl"
-                                placeholder={tr(t, "story_group_title_ar", "Title (Arabic)")}
-                                className="input w-full disabled:opacity-50"
-                            />
-                        </div>
-                        <div>
-                            <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
-                                {tr(t, "story_group_subtitle_en", "Subtitle (English)")}
-                            </label>
-                            <input
-                                value={subtitleEn}
-                                onChange={(event) => setSubtitleEn(event.target.value)}
-                                disabled={disabled}
-                                placeholder={tr(t, "story_group_subtitle_optional", "Optional")}
-                                className="input w-full disabled:opacity-50"
-                            />
-                        </div>
-                        <div>
-                            <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
-                                {tr(t, "story_group_subtitle_ar", "Subtitle (Arabic)")}
-                            </label>
-                            <input
-                                value={subtitleAr}
-                                onChange={(event) => setSubtitleAr(event.target.value)}
-                                disabled={disabled}
-                                dir="rtl"
-                                placeholder={tr(t, "story_group_subtitle_optional", "Optional")}
-                                className="input w-full disabled:opacity-50"
-                            />
-                        </div>
-                    </div>
-
-                    <div className="mt-4">
-                        <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
-                            {tr(t, "cover_image", "Cover image")}
-                        </label>
-                        <div className="mb-2 flex items-center gap-3">
-                            {previewCover ? (
-                                <img
-                                    src={getProxiedCoverUrl(previewCover, { width: 160, quality: 70 })}
-                                    alt=""
-                                    className="border-light-200 dark:border-dark-700 h-16 w-16 rounded-xl border object-cover"
-                                />
-                            ) : (
-                                <div className="bg-light-100 text-light-500 dark:bg-dark-700 dark:text-dark-400 flex h-16 w-16 items-center justify-center rounded-xl">
-                                    <ImagePlus size={22} />
+                            <div className="grid gap-4 md:grid-cols-2">
+                                <div>
+                                    <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
+                                        {tr(t, "story_group_title_en", "Title (English)")} <span className="text-danger-500">*</span>
+                                    </label>
+                                    <input
+                                        value={titleEn}
+                                        onChange={(event) => setTitleEn(event.target.value)}
+                                        disabled={disabled}
+                                        placeholder={tr(t, "story_group_title_en", "Title (English)")}
+                                        className="input w-full disabled:opacity-50"
+                                    />
                                 </div>
-                            )}
-                            {previewCover && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setCoverRemoved(true);
-                                        applyCoverUrl(undefined);
-                                    }}
+                                <div>
+                                    <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
+                                        {tr(t, "story_group_title_ar", "Title (Arabic)")} <span className="text-danger-500">*</span>
+                                    </label>
+                                    <input
+                                        value={titleAr}
+                                        onChange={(event) => setTitleAr(event.target.value)}
+                                        disabled={disabled}
+                                        dir="rtl"
+                                        placeholder={tr(t, "story_group_title_ar", "Title (Arabic)")}
+                                        className="input w-full disabled:opacity-50"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
+                                        {tr(t, "story_group_subtitle_en", "Subtitle (English)")}
+                                    </label>
+                                    <input
+                                        value={subtitleEn}
+                                        onChange={(event) => setSubtitleEn(event.target.value)}
+                                        disabled={disabled}
+                                        placeholder={tr(t, "story_group_subtitle_optional", "Optional")}
+                                        className="input w-full disabled:opacity-50"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
+                                        {tr(t, "story_group_subtitle_ar", "Subtitle (Arabic)")}
+                                    </label>
+                                    <input
+                                        value={subtitleAr}
+                                        onChange={(event) => setSubtitleAr(event.target.value)}
+                                        disabled={disabled}
+                                        dir="rtl"
+                                        placeholder={tr(t, "story_group_subtitle_optional", "Optional")}
+                                        className="input w-full disabled:opacity-50"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="mt-4">
+                                <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
+                                    {tr(t, "cover_image", "Cover image")}
+                                </label>
+                                <div className="mb-2 flex items-center gap-3">
+                                    {previewCover ? (
+                                        <img
+                                            src={getProxiedCoverUrl(previewCover, { width: 160, quality: 70 })}
+                                            alt=""
+                                            className="border-light-200 dark:border-dark-700 h-16 w-16 rounded-xl border object-cover"
+                                        />
+                                    ) : (
+                                        <div className="bg-light-100 text-light-500 dark:bg-dark-700 dark:text-dark-400 flex h-16 w-16 items-center justify-center rounded-xl">
+                                            <ImagePlus size={22} />
+                                        </div>
+                                    )}
+                                    {previewCover && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setCoverRemoved(true);
+                                                applyCoverUrl(undefined);
+                                            }}
+                                            disabled={disabled}
+                                            className="btn-ghost h-8 rounded-lg px-3 text-xs disabled:opacity-50"
+                                        >
+                                            {tr(t, "remove_cover", "Remove")}
+                                        </button>
+                                    )}
+                                </div>
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={handleCoverSelect}
                                     disabled={disabled}
-                                    className="btn-ghost h-8 rounded-lg px-3 text-xs disabled:opacity-50"
-                                >
-                                    {tr(t, "remove_cover", "Remove")}
-                                </button>
+                                    className="input w-full disabled:opacity-50"
+                                />
+                                {coverUpdateUnsupported && (
+                                    <p className="border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200 mt-2 rounded-lg border px-4 py-3 text-sm">
+                                        {tr(
+                                            t,
+                                            "story_group_cover_unsupported_warning",
+                                            "The current cover image can't be updated until you replace or remove it.",
+                                        )}
+                                    </p>
+                                )}
+                            </div>
+                        </section>
+                    </>
+                ) : showDetails ? (
+                    <section className="border-light-200/70 dark:border-dark-700/70 dark:bg-dark-900/65 rounded-2xl border bg-white/90 p-4 shadow-sm sm:p-5">
+                        <div className="mb-4 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
+                            <p className="text-amber-800 dark:text-amber-200 text-sm">
+                                {tr(t, "story_group_overwrite_note", "These fields are auto-generated from the selected projects. If you change them, the changes will apply to all projects in this story group.")}
+                            </p>
+                        </div>
+                        <h2 className="text-light-900 dark:text-dark-50 mb-4 text-sm font-semibold">
+                            {tr(t, "story_group_details", "Story group details")}
+                        </h2>
+
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <div>
+                                <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
+                                    {tr(t, "story_group_title_en", "Title (English)")} <span className="text-danger-500">*</span>
+                                </label>
+                                <input
+                                    value={titleEn}
+                                    onChange={(event) => setTitleEn(event.target.value)}
+                                    disabled={disabled}
+                                    placeholder={tr(t, "story_group_title_en", "Title (English)")}
+                                    className="input w-full disabled:opacity-50"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
+                                    {tr(t, "story_group_title_ar", "Title (Arabic)")} <span className="text-danger-500">*</span>
+                                </label>
+                                <input
+                                    value={titleAr}
+                                    onChange={(event) => setTitleAr(event.target.value)}
+                                    disabled={disabled}
+                                    dir="rtl"
+                                    placeholder={tr(t, "story_group_title_ar", "Title (Arabic)")}
+                                    className="input w-full disabled:opacity-50"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
+                                    {tr(t, "story_group_subtitle_en", "Subtitle (English)")}
+                                </label>
+                                <input
+                                    value={subtitleEn}
+                                    onChange={(event) => setSubtitleEn(event.target.value)}
+                                    disabled={disabled}
+                                    placeholder={tr(t, "story_group_subtitle_optional", "Optional")}
+                                    className="input w-full disabled:opacity-50"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
+                                    {tr(t, "story_group_subtitle_ar", "Subtitle (Arabic)")}
+                                </label>
+                                <input
+                                    value={subtitleAr}
+                                    onChange={(event) => setSubtitleAr(event.target.value)}
+                                    disabled={disabled}
+                                    dir="rtl"
+                                    placeholder={tr(t, "story_group_subtitle_optional", "Optional")}
+                                    className="input w-full disabled:opacity-50"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="mt-4">
+                            <label className="text-light-700 dark:text-dark-300 mb-1.5 block text-sm font-medium">
+                                {tr(t, "cover_image", "Cover image")}
+                            </label>
+                            <div className="mb-2 flex items-center gap-3">
+                                {previewCover ? (
+                                    <img
+                                        src={getProxiedCoverUrl(previewCover, { width: 160, quality: 70 })}
+                                        alt=""
+                                        className="border-light-200 dark:border-dark-700 h-16 w-16 rounded-xl border object-cover"
+                                    />
+                                ) : (
+                                    <div className="bg-light-100 text-light-500 dark:bg-dark-700 dark:text-dark-400 flex h-16 w-16 items-center justify-center rounded-xl">
+                                        <ImagePlus size={22} />
+                                    </div>
+                                )}
+                                {previewCover && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setCoverRemoved(true);
+                                            applyCoverUrl(undefined);
+                                        }}
+                                        disabled={disabled}
+                                        className="btn-ghost h-8 rounded-lg px-3 text-xs disabled:opacity-50"
+                                    >
+                                        {tr(t, "remove_cover", "Remove")}
+                                    </button>
+                                )}
+                            </div>
+                            <input
+                                type="file"
+                                accept="image/*"
+                                onChange={handleCoverSelect}
+                                disabled={disabled}
+                                className="input w-full disabled:opacity-50"
+                            />
+                            {coverUpdateUnsupported && (
+                                <p className="border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200 mt-2 rounded-lg border px-4 py-3 text-sm">
+                                    {tr(
+                                        t,
+                                        "story_group_cover_unsupported_warning",
+                                        "The current cover image can't be updated until you replace or remove it.",
+                                    )}
+                                </p>
                             )}
                         </div>
-                        <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleCoverSelect}
-                            disabled={disabled}
-                            className="input w-full disabled:opacity-50"
-                        />
-                        {coverUpdateUnsupported && (
-                            <p className="border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200 mt-2 rounded-lg border px-4 py-3 text-sm">
-                                {tr(
-                                    t,
-                                    "story_group_cover_unsupported_warning",
-                                    "The current cover image can't be updated until you replace or remove it.",
-                                )}
+                    </section>
+                ) : (
+                    <section className="border-light-200/70 dark:border-dark-700/70 dark:bg-dark-900/65 rounded-2xl border bg-white/90 p-4 shadow-sm sm:p-5">
+                        <div className="text-center py-6">
+                            <p className="text-light-600 dark:text-dark-400 mb-4 text-sm">
+                                {tr(t, "story_group_overwrite_note", "These fields are auto-generated from the selected projects. If you change them, the changes will apply to all projects in this story group.")}
                             </p>
-                        )}
-                    </div>
-                </section>
+                            <button
+                                type="button"
+                                onClick={() => setShowDetails(true)}
+                                disabled={disabled}
+                                className="btn-primary"
+                            >
+                                {tr(t, "story_group_overwrite_data", "Overwrite data")}
+                            </button>
+                        </div>
+                    </section>
+                )}
 
                 <section className="border-light-200/70 dark:border-dark-700/70 dark:bg-dark-900/65 rounded-2xl border bg-white/90 p-4 shadow-sm sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
