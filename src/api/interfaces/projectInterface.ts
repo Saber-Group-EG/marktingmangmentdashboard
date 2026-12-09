@@ -1,3 +1,8 @@
+import { Material } from "./materialInterface";
+import { CastMember } from "./castInterface";
+import { CoverMedia } from "./coverMediaInterface";
+import { ProjectCompany } from "../requests/projectCompaniesService";
+
 export interface Project {
   id: string;
   name: string;
@@ -40,12 +45,30 @@ export interface Project {
   isHero?: boolean;
   hideClientName?: boolean;
   internalLayout?: number | null;
+  // Project companies (multiple)
+  company?: ProjectCompany[];
+  // Shoot date
+  shootedAt?: string;
+  // Insights
+  insights?: {
+    accountsReached?: string;
+    engagementRate?: string;
+    ordersAndMessages?: string;
+    impressions?: string;
+  };
+  // Localized fields
+  localizedName?: { en: string; ar: string };
+  localizedDescription?: { en: string; ar: string };
+  localizedLocation?: { en: string; ar: string };
+  // Client info (populated)
+  clientName?: string;
+  clientNameAr?: string;
 }
 
 export interface Material {
   _id?: string;
   id?: string;
-  type?: 'photo' | 'video' | 'before_after' | 'text' | 'html' | string;
+  type?: 'photo' | 'video' | 'before_after' | 'text' | 'html' | 'bulk' | string;
   url?: string;
   thumbnail?: string;
   caption?: string;
@@ -59,6 +82,8 @@ export interface Material {
   originalName?: string;
   order?: number;
   label?: string;
+  description?: { en: string; ar: string } | string;
+  viewStyle?: string;
 }
 
 export interface MaterialPhotoItem {
@@ -85,6 +110,7 @@ export interface CoverMedia {
   mimeType?: string;
   originalName?: string;
   size?: number;
+  croppedUrl?: string;
 }
 
 export interface ProjectCreate {
@@ -101,6 +127,14 @@ export interface ProjectCreate {
   isHero?: boolean;
   hideClientName?: boolean;
   internalLayout?: number | null;
+  company?: Array<{ id: string; isHidden?: boolean }>; // Array of company objects with isHidden flag
+  shootedAt?: string;
+  insights?: {
+    accountsReached?: string;
+    engagementRate?: string;
+    ordersAndMessages?: string;
+    impressions?: string;
+  };
 }
 
 export interface ProjectUpdate extends Partial<ProjectCreate> {}

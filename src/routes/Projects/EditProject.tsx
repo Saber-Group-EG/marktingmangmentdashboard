@@ -644,7 +644,7 @@ const EditProject: React.FC = () => {
             cast: [] as Cast[],
             mainCover: null as any,
             parentProject: null as any,
-            company: null as any,
+            company: [] as any[],
             icon: "",
             isFeatured: false,
             isHero: false,
@@ -680,7 +680,7 @@ const EditProject: React.FC = () => {
             cast: [] as Cast[],
             mainCover: null as any,
             parentProject: null as any,
-            company: null as any,
+            company: [] as any[],
             icon: "",
             isFeatured: false,
             isHero: false,
@@ -705,7 +705,9 @@ const EditProject: React.FC = () => {
     const [newCompanyEn, setNewCompanyEn] = useState("");
     const [newCompanyAr, setNewCompanyAr] = useState("");
     const [newCompanyField, setNewCompanyField] = useState("");
+    const [newCompanyFieldAr, setNewCompanyFieldAr] = useState("");
     const [newCompanyLogo, setNewCompanyLogo] = useState("");
+    const [newCompanyKind, setNewCompanyKind] = useState<"brand" | "person">("brand");
     const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "success" | "error">("idle");
     const [activeTab, setActiveTab] = useState<"basic" | "sectors" | "materials" | "cast" | "media">("basic");
     const [editingMaterial, setEditingMaterial] = useState<Material | null>(null);
@@ -1323,16 +1325,52 @@ const EditProject: React.FC = () => {
         }
 
         // derive project company option from server payload when available
-        let companyInitial: any = null;
+        let companyInitial: any[] = [];
         const rawCompany: any = (project as any).company;
-        if (rawCompany) {
+        if (Array.isArray(rawCompany)) {
+            companyInitial = rawCompany.map((c: any) => {
+                // Handle new format: { companyId: {...}, isHidden: bool }
+                if (c && typeof c === "object" && c.companyId) {
+                    const companyData = typeof c.companyId === "object" ? c.companyId : null;
+                    const companyId = companyData?._id || companyData?.id || c.companyId;
+                    return {
+                        ...companyData,
+                        _id: companyId,
+                        isHidden: c.isHidden === true,
+                    };
+                }
+                // Handle legacy format: string ID
+                if (typeof c === "string") {
+                    const found = projectCompanies.find((pc: any) => (pc._id || pc.id) === c);
+                    return found || c;
+                }
+                // Handle legacy object with _id/id
+                if (typeof c === "object" && (c._id || c.id)) {
+                    const cid = c._id || c.id;
+                    const found = cid ? projectCompanies.find((pc: any) => (pc._id || pc.id) === cid) : null;
+                    return { ...(found || c), isHidden: c.isHidden === true };
+                }
+                return c;
+            }).filter(Boolean);
+        } else if (rawCompany) {
             if (typeof rawCompany === "string") {
                 const found = projectCompanies.find((pc: any) => (pc._id || pc.id) === rawCompany);
-                companyInitial = found || rawCompany;
+                companyInitial = [found || rawCompany];
             } else if (typeof rawCompany === "object") {
-                const cid = rawCompany._id || rawCompany.id;
-                const found = cid ? projectCompanies.find((pc: any) => (pc._id || pc.id) === cid) : null;
-                companyInitial = found || rawCompany;
+                // Handle new format
+                if (rawCompany.companyId) {
+                    const companyData = typeof rawCompany.companyId === "object" ? rawCompany.companyId : null;
+                    const companyId = companyData?._id || companyData?.id || rawCompany.companyId;
+                    companyInitial = [{
+                        ...companyData,
+                        _id: companyId,
+                        isHidden: rawCompany.isHidden === true,
+                    }];
+                } else {
+                    const cid = rawCompany._id || rawCompany.id;
+                    const found = cid ? projectCompanies.find((pc: any) => (pc._id || pc.id) === cid) : null;
+                    companyInitial = [{ ...(found || rawCompany), isHidden: rawCompany.isHidden === true }];
+                }
             }
         }
 
@@ -1645,13 +1683,18 @@ const EditProject: React.FC = () => {
             const created = await createCompanyMutation.mutateAsync({
                 name: { en, ar },
                 field: newCompanyField.trim() || undefined,
+                fieldAr: newCompanyFieldAr.trim() || undefined,
                 logo: newCompanyLogo || undefined,
+                kind: newCompanyKind,
+                isHidden: false,
             });
-            setForm((prev: any) => ({ ...prev, company: created }));
+            setForm((prev: any) => ({ ...prev, company: [...(prev.company || []), created] }));
             setNewCompanyEn("");
             setNewCompanyAr("");
             setNewCompanyField("");
+            setNewCompanyFieldAr("");
             setNewCompanyLogo("");
+            setNewCompanyKind("brand");
         } catch (e: any) {
             console.error("Failed to create company:", e);
         }
@@ -3317,7 +3360,10 @@ if (Array.isArray(clone.cast)) {
                 mainCover: clone.mainCover,
                 fullMainCover: clone.fullMainCover,
                 parentProject: getOptionValue(clone.parentProject) || undefined,
-                company: getOptionValue(clone.company) || undefined,
+                company: (clone.company || []).map((c: any) => ({
+                companyId: getOptionValue(c),
+                isHidden: c.isHidden === true,
+            })).filter((c: any) => c.companyId),
                 icon: clone.icon || null,
                 isFeatured: !!clone.isFeatured,
                 isHero: !!clone.isHero,
@@ -3804,12 +3850,13 @@ if (Array.isArray(clone.cast)) {
                                 <div className="space-y-6">
                                     <div>
                                         <label className="block mb-2 text-sm font-medium text-light-700 dark:text-dark-300">
-                                            {tr("project_company", "Project Company")}
+                                            {tr("project_companies", "Project Companies")}
                                         </label>
                                         <Autocomplete
+                                            multiple
                                             options={projectCompanies}
-                                            value={form.company || null}
-                                            onChange={(_, v) => setForm({ ...form, company: v })}
+                                            value={form.company || []}
+                                            onChange={(_, v) => setForm({ ...form, company: v || [] })}
                                             getOptionLabel={(opt) => getCompanyLabel(opt)}
                                             isOptionEqualToValue={(o: any, v: any) => {
                                                 const oId = (o && (o._id || o.id)) || "";
@@ -3817,10 +3864,93 @@ if (Array.isArray(clone.cast)) {
                                                 if (oId && vId) return String(oId) === String(vId);
                                                 return getCompanyLabel(o) === getCompanyLabel(v);
                                             }}
-                                            renderInput={(params) => <TextField {...params} placeholder={tr("select_company", "Select project company")} size="small" />}
+                                            renderInput={(params) => <TextField {...params} placeholder={tr("select_company", "Select project companies")} size="small" />}
                                             sx={taxonomyAutocompleteSx}
                                             slotProps={taxonomyAutocompleteSlotProps}
+                                            renderTags={(value, getTagProps) =>
+                                                value.map((option, index) => {
+                                                    const label = getCompanyLabel(option);
+                                                    const initial = label ? label.charAt(0).toUpperCase() : "?";
+                                                    const companyId = option._id || option.id;
+                                                    return (
+                                                        <Chip
+                                                            key={companyId || index}
+                                                            label={
+                                                                <span className="flex items-center gap-1.5">
+                                                                    {option.logo ? (
+                                                                        <img src={option.logo} alt="" className="w-4 h-4 rounded object-contain" />
+                                                                    ) : (
+                                                                        <Avatar sx={{ width: 20, height: 20, fontSize: 11 }}>{initial}</Avatar>
+                                                                    )}
+                                                                    <span>{label}</span>
+                                                                    {option.field && <span className="text-[10px] text-light-500 dark:text-dark-400">({option.field})</span>}
+                                                                </span>
+                                                            }
+                                                            size="small"
+                                                            {...getTagProps({ index })}
+                                                            onDelete={(e) => {
+                                                                e.stopPropagation();
+                                                                const newCompanies = (form.company || []).filter((c: any) => (c._id || c.id) !== companyId);
+                                                                setForm({ ...form, company: newCompanies });
+                                                            }}
+                                                        />
+                                                    );
+                                                })
+                                            }
                                         />
+
+                                        {(form.company || []).length > 0 && (
+                                            <div className="mt-3 space-y-2">
+                                                <p className="text-xs font-medium text-light-700 dark:text-dark-300">{tr("selected_companies_visibility", "Selected Companies Visibility")}</p>
+                                                {(form.company || []).map((comp: any, idx: number) => {
+                                                    const companyId = comp._id || comp.id || comp.companyId;
+                                                    const label = getCompanyLabel(comp);
+                                                    const isHidden = comp.isHidden === true;
+                                                    return (
+                                                        <div key={companyId || idx} className="flex items-center gap-3 p-3 bg-light-50 dark:bg-dark-800 rounded-xl border border-light-200 dark:border-dark-700 transition-all hover:border-light-300 dark:hover:border-dark-600">
+                                                            {comp.logo ? (
+                                                                <img src={comp.logo} alt="" className="w-8 h-8 rounded-lg object-contain bg-white dark:bg-dark-700 p-1" />
+                                                            ) : (
+                                                                <div className="w-8 h-8 rounded-lg bg-light-100 dark:bg-dark-700 flex items-center justify-center">
+                                                                    <Avatar sx={{ width: 24, height: 24, fontSize: 12 }}>{label?.charAt(0)?.toUpperCase() || "?"}</Avatar>
+                                                                </div>
+                                                            )}
+                                                            <div className="flex-1 min-w-0">
+                                                                <span className="text-sm font-medium text-light-900 dark:text-dark-50 truncate block">{label}</span>
+                                                                {comp.field && <span className="text-xs text-light-500 dark:text-dark-400">{comp.field}</span>}
+                                                            </div>
+                                                            <label className="flex items-center gap-2 cursor-pointer shrink-0">
+                                                                <span className="relative">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={isHidden}
+                                                                        onChange={() => {
+                                                                            const newCompanies = (form.company || []).map((c: any) =>
+                                                                                (c._id || c.id || c.companyId) === companyId ? { ...c, isHidden: !isHidden } : c
+                                                                            );
+                                                                            setForm({ ...form, company: newCompanies });
+                                                                        }}
+                                                                        className="peer sr-only"
+                                                                    />
+                                                                    <span className={`inline-block w-10 h-6 rounded-full transition-all duration-200 ease-in-out ${
+                                                                        isHidden
+                                                                            ? 'bg-red-500 border-red-500'
+                                                                            : 'bg-light-200 dark:bg-dark-600 border-light-300 dark:border-dark-500'
+                                                                    } border-2`}>
+                                                                        <span className={`inline-block w-4 h-4 rounded-full bg-white shadow-md transform transition-transform duration-200 ease-in-out ${
+                                                                            isHidden ? 'translate-x-5' : 'translate-x-0'
+                                                                        }`} />
+                                                                    </span>
+                                                                </span>
+                                                                <span className={`text-sm font-medium transition-colors duration-200 ${isHidden ? 'text-red-600 dark:text-red-400' : 'text-light-700 dark:text-dark-300'}`}>
+                                                                    {tr("company_is_hidden_label", "Hidden")}
+                                                                </span>
+                                                            </label>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
 
                                         <div className="mt-4 border-t border-light-200 dark:border-dark-700 pt-4">
                                             <p className="mb-3 text-xs font-semibold uppercase tracking-[0.08em] text-light-500 dark:text-dark-400">

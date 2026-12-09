@@ -8,6 +8,7 @@ export interface ProjectCompany {
     fieldAr?: string;
     // "person" (doctor, presenter...) shows on the website as a photo with name and field
     kind?: "brand" | "person";
+    isHidden?: boolean;
     order?: number;
     createdAt?: string;
     updatedAt?: string;
@@ -19,6 +20,7 @@ export interface ProjectCompanyInput {
     field?: string;
     fieldAr?: string;
     kind?: "brand" | "person";
+    isHidden?: boolean;
     order?: number | null;
 }
 

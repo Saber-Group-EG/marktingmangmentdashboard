@@ -1,6 +1,6 @@
 import React, { useState, useRef, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
-import { useProject, useProjectCast, useCategories, useProjectTypes } from "@/hooks/queries";
+import { useProject, useProjectCast, useCategories, useProjectTypes, useProjectCompanies } from "@/hooks/queries";
 import { useLang } from "@/hooks/useLang";
 import BeforeAfterSlider from "@/components/BeforeAfterSlider";
 import { getProxiedCoverUrl } from "@/utils/proxy";
@@ -8,13 +8,13 @@ import { downloadMedia, downloadMediaBatch, type DownloadableMedia } from "@/uti
 import SocialLinkIcons from "@/components/SocialLinkIcons";
 import BilingualText from "@/components/BilingualText";
 // framer-motion removed (no animations on this page)
-import { 
+import {
     ChevronDown, ChevronUp, Play, Maximize2, X, ChevronLeft, ChevronRight,
-   MapPin, Users, Tag, Layers, 
+   MapPin, Users, Tag, Layers,
     Code, FileText,  Copy, Check, Grid, List,
  User,  FolderTree, Camera, Download, Loader2,
     Award, Link as LinkIcon, Info,
-    Globe
+    Globe, Building2
 } from "lucide-react";
 
 const ProjectDetails: React.FC = () => {
@@ -38,6 +38,7 @@ const ProjectDetails: React.FC = () => {
     const { data: projectCategoriesResponse } = useCategories({ type: "project" });
     const allCategories = projectCategoriesResponse?.categories || [];
     const { data: projectTypes = [] } = useProjectTypes();
+    const { data: projectCompanies = [] } = useProjectCompanies();
 
     const resolveTaxonomyName = (item: any, lookupList: any[], lang: string): { en: string; ar: string } | string => {
         if (!item) return "";
@@ -1013,6 +1014,13 @@ const ProjectDetails: React.FC = () => {
                             <DetailRow label={tr("shoot_date", "Shoot Date")} value={(p as any).shootedAt ? new Date((p as any).shootedAt).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) : tr("no_value", "No")} icon={Camera} />
                             <DetailRow label={tr("created_by", "Created By")} value={typeof p.createdBy === 'object' ? (p.createdBy.fullName || p.createdBy.name || 'Hidden') : 'Hidden'} icon={User} />
                             <DetailRow label={tr("parent_project", "Parent Project")} value={typeof p.parentProject === 'object' ? (p.parentProject?.name || 'Hidden') : 'Hidden'} icon={LinkIcon} />
+                            <DetailRow label={tr("project_companies", "Project Companies")} value={(p.company || []).map((c: any) => {
+                                const name = c.name || c;
+                                if (name && typeof name === "object") return name[lang] || name.en || name.ar || "";
+                                const found = projectCompanies.find((pc: any) => (pc._id || pc.id) === name);
+                                if (found) return found.name?.[lang] || found.name?.en || found.name?.ar || "";
+                                return name;
+                            }).join(", ") || tr("no_value", "No")} icon={Building2} bilingual />
 
                         </div>
                     </div>
